@@ -3,6 +3,8 @@ package emitters
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"os"
 	"path"
 	"sort"
 	"strings"
@@ -14,23 +16,45 @@ import (
 func init() { emit.Register("kps-values", func() emit.Emitter { return &kpsValues{} }) }
 
 // kpsValues writes drop rules into the metricRelabelings lists of a
-// kube-prometheus-stack Helm values file. Helm replaces lists instead of
-// merging them, so Weir never writes a whole list: it fills named
-// '# weir:begin <values path>' / '# weir:end' regions inside the lists the
-// user already has, and the chart defaults and the user's own entries
-// outside the markers stay as they are.
+// kube-prometheus-stack Helm values file (a values.yaml, or an Argo CD
+// Application with the values embedded). Weir only rewrites named
+// '# weir:begin <values path>' / '# weir:end' regions; everything outside
+// them stays byte-for-byte. When a list needs rules and has no region,
+// Weir adds the region at the end of the list, creating the list (and its
+// parent keys) when the values do not set it. Helm replaces lists instead
+// of merging them, so a list Weir creates starts with the chart's default
+// entries.
 //
 // Options (output.options):
 //
-//	valuesFile: values file(s) in the repo holding the marker regions
-//	fullname:   the chart's fullname, for its own Prometheus, Alertmanager,
-//	            operator and Thanos sidecar jobs (<fullname>-prometheus, ...)
-//	jobs:       extra or overriding job -> values path entries; a key may be
-//	            "job" or "job:metrics_path"
+//	valuesFile:  values file(s) in the repo
+//	fullname:    the chart's fullname, for its own Prometheus, Alertmanager,
+//	             operator and Thanos sidecar jobs (<fullname>-prometheus, ...)
+//	jobs:        extra or overriding job -> values path entries; a key may be
+//	             "job" or "job:metrics_path"
+//	chart:       {repo, name, version} for the chart defaults; default: the
+//	             Argo CD Application in the values file
+//	chartValues: the chart's values.yaml instead of downloading the chart
+//	addRegions:  false to require hand-placed regions
 type kpsValues struct {
 	files    []string
 	fullname string
 	jobs     map[string]string
+	// addRegions lets Weir create missing lists and regions itself.
+	addRegions  bool
+	chart       *chartRef
+	chartValues string
+	client      *http.Client
+	charts      map[chartRef]*chartValues
+}
+
+// kpsTopKeys are top-level kube-prometheus-stack values keys, used to find
+// where the values live inside a file.
+var kpsTopKeys = []string{
+	"kubeApiServer", "kubelet", "kubeControllerManager", "kubeScheduler", "kubeProxy", "kubeEtcd",
+	"coreDns", "kubeDns", "prometheus", "alertmanager", "prometheusOperator", "grafana",
+	"kube-state-metrics", "prometheus-node-exporter", "kubeStateMetrics", "nodeExporter",
+	"defaultRules", "fullnameOverride", "nameOverride", "crds", "global", "thanosRuler",
 }
 
 const kpsFile = "kps-values.yaml"
@@ -69,6 +93,36 @@ func (*kpsValues) Name() string { return "kps-values" }
 
 func (k *kpsValues) Configure(extra map[string]any) error {
 	k.files, k.fullname, k.jobs = nil, "", map[string]string{}
+	k.addRegions, k.chart, k.chartValues = true, nil, ""
+	k.charts = map[chartRef]*chartValues{}
+	if v, ok := extra["addRegions"]; ok {
+		b, ok := v.(bool)
+		if !ok {
+			return fmt.Errorf("addRegions: want true or false")
+		}
+		k.addRegions = b
+	}
+	if v, ok := extra["chartValues"]; ok {
+		s, ok := v.(string)
+		if !ok || s == "" {
+			return fmt.Errorf("chartValues: want the path of the chart's values.yaml")
+		}
+		k.chartValues = s
+	}
+	if v, ok := extra["chart"]; ok {
+		m, ok := v.(map[string]any)
+		if !ok {
+			return fmt.Errorf("chart: want {repo, name, version}")
+		}
+		ref := chartRef{}
+		ref.Repo, _ = m["repo"].(string)
+		ref.Name, _ = m["name"].(string)
+		ref.Version = fmt.Sprint(m["version"])
+		if ref.Repo == "" || ref.Name == "" || m["version"] == nil {
+			return fmt.Errorf("chart: repo, name and version are required")
+		}
+		k.chart = &ref
+	}
 	switch v := extra["valuesFile"].(type) {
 	case nil:
 	case string:
@@ -203,8 +257,8 @@ func (k *kpsValues) Render(ctx context.Context, fs []*model.Finding, opts emit.O
 	files := []emit.File{{Path: path.Join(opts.Dir, kpsFile), Content: []byte(kpsSnippet(rules)), Mode: emit.ModeManaged}}
 
 	known := k.knownPaths()
-	filled := map[string]bool{}
-	for _, file := range k.files {
+	contents := make([]string, len(k.files))
+	for i, file := range k.files {
 		if opts.ReadExisting == nil {
 			return nil, fmt.Errorf("valuesFile %s: no repository to read from", file)
 		}
@@ -215,8 +269,17 @@ func (k *kpsValues) Render(ctx context.Context, fs []*model.Finding, opts emit.O
 		if !ok {
 			return nil, fmt.Errorf("valuesFile %s not found in the repository", file)
 		}
+		contents[i] = string(data)
+	}
+	if k.addRegions && len(k.files) > 0 {
+		if err := k.addMissingRegions(ctx, opts, contents, rules); err != nil {
+			return nil, err
+		}
+	}
+	filled := map[string]bool{}
+	for i, file := range k.files {
 		var bad []string
-		out, n, err := emit.ReplaceMarkers(string(data), func(region string) []string {
+		out, n, err := emit.ReplaceMarkers(contents[i], func(region string) []string {
 			if !known[region] {
 				bad = append(bad, fmt.Sprintf("%q", region))
 			}
@@ -251,6 +314,122 @@ func (k *kpsValues) Render(ctx context.Context, fs []*model.Finding, opts emit.O
 		}
 	}
 	return files, nil
+}
+
+// addMissingRegions creates, in the values file where most of the path
+// already exists, each list that needs rules but has no region. A list
+// Weir creates starts with the chart's default entries, because setting a
+// list in values replaces the chart's default for it.
+func (k *kpsValues) addMissingRegions(ctx context.Context, opts emit.Options, contents []string, rules map[string][]string) error {
+	top := map[string]bool{}
+	for _, t := range kpsTopKeys {
+		top[t] = true
+	}
+	paths := make([]string, 0, len(rules))
+	for p := range rules {
+		top[strings.SplitN(p, ".", 2)[0]] = true
+		paths = append(paths, p)
+	}
+	sort.Strings(paths)
+	for _, p := range paths {
+		if len(rules[p]) == 0 || hasRegion(contents, p) {
+			continue
+		}
+		parts := strings.Split(p, ".")
+		best, bestDepth := -1, -1
+		var bestRoot []string
+		var bestIndent int
+		for i, c := range contents {
+			lines := strings.Split(c, "\n")
+			ls := scanYAML(lines)
+			root, ind, ok := valuesRoot(ls, top)
+			if !ok {
+				continue
+			}
+			if d := prefixDepth(ls, root, parts); d > bestDepth {
+				best, bestDepth, bestRoot, bestIndent = i, d, root, ind
+			}
+		}
+		if best < 0 {
+			return fmt.Errorf("cannot find kube-prometheus-stack values in %s to add %s; add '# weir:begin %s' / '# weir:end' inside that list yourself",
+				strings.Join(k.files, ", "), p, p)
+		}
+		lines := strings.Split(contents[best], "\n")
+		file := k.files[best]
+		out, err := ensureList(lines, bestRoot, bestIndent, parts, p, func() ([]string, string, error) {
+			cv, err := k.chartFor(ctx, opts, file, lines)
+			if err != nil {
+				return nil, "", fmt.Errorf("adding %s to %s: Weir copies the chart's default entries into a list it creates, because Helm replaces lists: %w", p, file, err)
+			}
+			items, err := cv.defaultList(parts)
+			return items, cv.label + " default for this list, kept by Weir (a list set in values replaces the chart's)", err
+		})
+		if err != nil {
+			return err
+		}
+		contents[best] = strings.Join(out, "\n")
+	}
+	return nil
+}
+
+func hasRegion(contents []string, name string) bool {
+	for _, c := range contents {
+		for _, l := range strings.Split(c, "\n") {
+			t := strings.TrimSpace(l)
+			if strings.HasPrefix(t, emit.BeginMarker) && strings.TrimSpace(strings.TrimPrefix(t, emit.BeginMarker)) == name {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// chartFor finds the chart's default values: output.options.chartValues,
+// then output.options.chart, then the chart of an Argo CD Application in
+// the values file itself.
+func (k *kpsValues) chartFor(ctx context.Context, opts emit.Options, file string, lines []string) (*chartValues, error) {
+	if k.chartValues != "" {
+		ref := chartRef{Name: "chartValues", Version: k.chartValues}
+		if cv := k.charts[ref]; cv != nil {
+			return cv, nil
+		}
+		data, ok, err := []byte(nil), false, error(nil)
+		if opts.ReadExisting != nil {
+			data, ok, err = opts.ReadExisting(ctx, k.chartValues)
+		}
+		if err == nil && !ok {
+			data, err = os.ReadFile(k.chartValues)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("chartValues %s: %w", k.chartValues, err)
+		}
+		cv, err := parseValues("chart", data)
+		if err != nil {
+			return nil, err
+		}
+		k.charts[ref] = cv
+		return cv, nil
+	}
+	var ref chartRef
+	switch {
+	case k.chart != nil:
+		ref = *k.chart
+	default:
+		r, ok := detectChart(lines)
+		if !ok {
+			return nil, fmt.Errorf("%s does not name its chart (an Argo CD Application's repoURL, chart and targetRevision); set output.options.chart: {repo, name, version} or output.options.chartValues", file)
+		}
+		ref = r
+	}
+	if cv := k.charts[ref]; cv != nil {
+		return cv, nil
+	}
+	cv, err := fetchChart(ctx, k.client, ref)
+	if err != nil {
+		return nil, err
+	}
+	k.charts[ref] = cv
+	return cv, nil
 }
 
 func (k *kpsValues) Placeholders(opts emit.Options) ([]emit.File, error) {
@@ -304,7 +483,7 @@ func writeTree(b *strings.Builder, paths []string, indent string, body func(stri
 func kpsMarkerHelp(paths []string) string {
 	var b strings.Builder
 	writeTree(&b, paths, "  ", func(p string) []string {
-		return []string{"# keep the chart's default entries for this list here", "# weir:begin " + p, "# weir:end"}
+		return []string{"# <the chart's default entries for this list, copied by Weir>", "# weir:begin " + p, "# weir:end"}
 	})
 	return b.String()
 }

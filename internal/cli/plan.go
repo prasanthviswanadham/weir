@@ -158,13 +158,15 @@ func printNextSteps(g *globals, cfg *config.Config, emitter string) {
 	fmt.Fprintln(g.stdout)
 	switch emitter {
 	case "kps-values":
-		fmt.Fprintln(g.stdout, "Next (kps-values): in your kube-prometheus-stack values, put a named region inside each")
-		fmt.Fprintln(g.stdout, "metricRelabelings list Weir may add to, after the entries you keep, for example:")
+		fmt.Fprintln(g.stdout, "Next (kps-values): set output.options.valuesFile to the file holding your")
+		fmt.Fprintln(g.stdout, "kube-prometheus-stack values (a values.yaml or an Argo CD Application). Nothing else")
+		fmt.Fprintln(g.stdout, "is needed: the first proposal adds each list it needs, with the chart's default")
+		fmt.Fprintln(g.stdout, "entries kept, and a region Weir owns:")
 		fmt.Fprintln(g.stdout)
 		fmt.Fprint(g.stdout, emitters.KPSMarkerHelp())
-		fmt.Fprintln(g.stdout, "\nSetting a list in your values replaces the chart's default for it, so copy the")
-		fmt.Fprintln(g.stdout, "chart's default entries (helm show values) above the region. Then set")
-		fmt.Fprintln(g.stdout, "output.options.valuesFile to that file. `weir plan` names any region it still needs.")
+		fmt.Fprintln(g.stdout, "\nWeir reads the chart's defaults from the Argo CD Application (repoURL, chart,")
+		fmt.Fprintln(g.stdout, "targetRevision), or from output.options.chart {repo, name, version} or")
+		fmt.Fprintln(g.stdout, "output.options.chartValues. You may add the regions yourself to choose where they go.")
 	case "otelcol":
 		fmt.Fprintf(g.stdout, "Next: load %s with an extra --config and add the processors to every metrics pipeline:\n\n", filepath.Join(cfg.Output.Dir, "otelcol-processors.yaml"))
 		fmt.Fprintln(g.stdout, "  service:\n    pipelines:\n      metrics:\n        processors: [memory_limiter, k8sattributes, filter/weir, transform/weir, batch]")

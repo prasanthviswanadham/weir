@@ -112,9 +112,16 @@ output:
 
 A metric whose series split across routes stays report-only. `kps-values` puts a
 metric scraped by several jobs (for example `rest_client_*` from the kubelet and the
-apiserver) into each job's list. Helm replaces lists instead of merging them, so
-keep the chart's default entries for a list above its region; `weir init` shows the
-layout.
+apiserver) into each job's list.
+
+`kps-values` needs no setup in the repo. Its first proposal adds each list it needs
+(and any missing parent keys) with a `# weir:begin <values path>` / `# weir:end`
+region, and later runs rewrite only those regions. Helm replaces lists instead of
+merging them, so when Weir creates a list it copies the chart's default entries into
+it first. It reads the chart from the Argo CD Application in the values file
+(`repoURL`, `chart`, `targetRevision`), or from `options.chart: {repo, name, version}`
+or `options.chartValues`. It works on Helm-templated files: it edits lines by
+indentation and leaves everything outside its regions unchanged.
 
 Removing labels that identify an instance (`pod`, `instance`) needs aggregation
 across instances at a gateway. Weir reports these findings with their saving, but

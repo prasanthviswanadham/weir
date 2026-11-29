@@ -150,7 +150,7 @@ func TestKPSValuesMarkers(t *testing.T) {
 }
 
 func TestKPSValuesMissingRegion(t *testing.T) {
-	em := kpsEmitter(t, map[string]any{"valuesFile": "values.yaml"})
+	em := kpsEmitter(t, map[string]any{"valuesFile": "values.yaml", "addRegions": false})
 	fs := []*model.Finding{kpsDrop("WEIR-000003", "etcd_x", model.Origin{Job: "kube-etcd"})}
 	_, err := em.Render(context.Background(), fs, emit.Options{Dir: "weir",
 		ReadExisting: func(context.Context, string) ([]byte, bool, error) { return []byte(kpsValuesFile), true, nil }})
