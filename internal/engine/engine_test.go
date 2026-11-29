@@ -114,6 +114,11 @@ func setup(t *testing.T, extra string) (*Engine, string) {
 	]}`)
 	write("rules/alerts.yaml", "groups:\n- name: pay\n  rules:\n  - alert: PaymentErrors\n    expr: sum(rate(payment_errors_total[5m])) > 0\n")
 	write("repo/.keep", "")
+	write("repo/values.yaml", "kubeApiServer:\n  serviceMonitor:\n    metricRelabelings:\n      - { action: drop, regex: chart_default, sourceLabels: [__name__] }\n      # weir:begin kubeApiServer.serviceMonitor.metricRelabelings\n      # weir:end\n")
+	output := "output: { emitter: otelcol, repo: { local: repo } }"
+	if strings.Contains(extra, "output:") {
+		output = ""
+	}
 	cfgYAML := fmt.Sprintf(`
 mode: plan
 sources:
@@ -121,9 +126,9 @@ sources:
   - { type: grafana, paths: ["dashboards/*.json"] }
   - { type: rulefiles, paths: ["rules/*.yaml"] }
 pricing: { perSeriesMonth: 1 }
-output: { emitter: otelcol, repo: { local: repo } }
+%s
 state: { path: state.json }
-%s`, srv.URL, extra)
+%s`, srv.URL, output, extra)
 	write("weir.yaml", cfgYAML)
 	cfg, err := config.Load(filepath.Join(dir, "weir.yaml"))
 	if err != nil {
@@ -256,3 +261,59 @@ func TestFailClosedRequiredSource(t *testing.T) {
 func newSpec(doc string) (sourceSpec, error) { return source.NewSpec(doc) }
 
 type sourceSpec = source.Spec
+
+// Metrics scraped by kube-prometheus-stack go into its values file, others
+// follow output.routes, and what an emitter cannot express is report-only.
+func TestKPSValuesWithRoutes(t *testing.T) {
+	e, _ := setup(t, `limits: { maxSeriesPercentPerPR: 100 }
+output:
+  emitter: kps-values
+  repo: { local: repo }
+  options:
+    valuesFile: values.yaml
+    jobs: { api: kubeApiServer.serviceMonitor.metricRelabelings }
+  routes:
+    - emitter: otelcol
+      match: { job: pay }
+`)
+	ctx := context.Background()
+	st, _ := e.Store.Load(ctx)
+	col, err := e.Collect(ctx, st, Both)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := e.Analyze(col, st)
+	fs := findings(p)
+	drop := fs["grpc_debug_latency_seconds|drop"]
+	if drop == nil || !drop.Proposed || drop.Emitter != "kps-values" || drop.Placement != model.PlacePrometheus {
+		t.Fatalf("drop: %+v", drop)
+	}
+	agg := fs["http_requests_total|aggregate|user_agent"]
+	if agg == nil || agg.Proposed || agg.Placement != model.PlaceReportOnly {
+		t.Fatalf("kps-values cannot aggregate; want report-only: %+v", agg)
+	}
+	if pay := fs["payment_errors_total|none"]; pay == nil || pay.Emitter != "otelcol" {
+		t.Fatalf("pay metric should route to otelcol: %+v", pay)
+	}
+	if err := e.Render(ctx, p); err != nil {
+		t.Fatal(err)
+	}
+	paths := map[string]string{}
+	for _, f := range p.Files {
+		paths[f.Path] = string(f.Content)
+	}
+	if len(paths) != 3 {
+		t.Fatalf("want kps snippet, values.yaml and otelcol file; got %v", p.Files)
+	}
+	v := paths["values.yaml"]
+	if !strings.Contains(v, "regex: chart_default") || !strings.Contains(v, drop.ID) ||
+		!strings.Contains(v, "regex: 'grpc_debug_latency_seconds_bucket|grpc_debug_latency_seconds_count|grpc_debug_latency_seconds_sum'") {
+		t.Errorf("values.yaml:\n%s", v)
+	}
+	if o := paths["weir/otelcol-processors.yaml"]; strings.Contains(o, drop.ID) {
+		t.Errorf("kps drop leaked into the collector config:\n%s", o)
+	}
+	if !strings.Contains(p.Diff, "+++ b/values.yaml") {
+		t.Errorf("diff: %s", p.Diff)
+	}
+}

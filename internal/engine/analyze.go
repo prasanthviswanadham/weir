@@ -41,7 +41,18 @@ func (e *Engine) Analyze(col *Collected, st *state.State) *Plan {
 		TotalUsers: col.TotalUsers,
 		UsersKnown: col.UsersKnown,
 	})
-	fs := recommend.Run(e.Cfg, res, recommend.Target{Emitter: e.Cfg.Output.Emitter, Topology: col.Collector})
+	fs := recommend.Run(e.Cfg, res, recommend.Target{
+		Emitter:  e.Cfg.Output.Emitter,
+		Topology: col.Collector,
+		Routes:   recommend.CompileRoutes(e.Cfg.Output.Routes),
+		Supports: func(name string, f *model.Finding) (bool, string) {
+			em, err := e.Emitter(name)
+			if err != nil {
+				return false, err.Error()
+			}
+			return em.Supports(f)
+		},
+	})
 	guard.Apply(e.Cfg, res, fs, st, col.Now)
 	return &Plan{Collected: col, Result: res, Findings: fs, Totals: guard.Sum(res, fs)}
 }

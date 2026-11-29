@@ -98,7 +98,11 @@ owners:
   labels: [team, namespace, service, job]
 
 output:
-  emitter: otelcol        # otelcol | promrelabel | servicemonitor
+  emitter: otelcol        # otelcol | promrelabel | servicemonitor | kps-values
+  # routes:               # send metrics to other emitters by series labels
+  #   - emitter: kps-values
+  #     match: { job: "apiserver|kubelet|kube-state-metrics|node-exporter" }
+  #     options: { valuesFile: deploy/kps/values.yaml, fullname: kps }
   dir: weir               # managed files live here in the repo
   repo:
     provider: github

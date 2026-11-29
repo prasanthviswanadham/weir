@@ -352,6 +352,37 @@ type Finding struct {
 	// Deferred is true when the finding passed guardrails but did not
 	// fit this change's size cap (FR-31).
 	Deferred bool `json:"deferred,omitempty"`
+	// Origins are the scrape jobs the item's sampled series came from.
+	Origins []Origin `json:"origins,omitempty"`
+	// Emitter is the output the finding is routed to (output.routes).
+	Emitter string `json:"emitter,omitempty"`
+}
+
+// Origin is where a metric's series are collected: the job label and, for
+// targets with several endpoints (the kubelet), the metrics_path label.
+type Origin struct {
+	Job         string `json:"job"`
+	MetricsPath string `json:"metricsPath,omitempty"`
+}
+
+// OriginsOf lists the distinct origins in an item's series sample, sorted.
+func OriginsOf(it *Item) []Origin {
+	seen := map[Origin]bool{}
+	var out []Origin
+	for _, ls := range it.Sample {
+		o := Origin{Job: ls["job"], MetricsPath: ls["metrics_path"]}
+		if !seen[o] {
+			seen[o] = true
+			out = append(out, o)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Job != out[j].Job {
+			return out[i].Job < out[j].Job
+		}
+		return out[i].MetricsPath < out[j].MetricsPath
+	})
+	return out
 }
 
 // Actionable reports whether the finding recommends a change at all.

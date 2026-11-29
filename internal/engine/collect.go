@@ -22,6 +22,7 @@ import (
 	"github.com/prasanthviswanadham/weir/internal/promql"
 	"github.com/prasanthviswanadham/weir/internal/source/common"
 	"github.com/prasanthviswanadham/weir/pkg/deliver"
+	"github.com/prasanthviswanadham/weir/pkg/emit"
 	"github.com/prasanthviswanadham/weir/pkg/model"
 	"github.com/prasanthviswanadham/weir/pkg/source"
 	"github.com/prasanthviswanadham/weir/pkg/state"
@@ -38,6 +39,8 @@ type Engine struct {
 	HTTP   *http.Client
 	// Repo is the Git provider for the output repo, when configured.
 	Repo deliver.Provider
+
+	emitters map[string]emit.Emitter
 }
 
 // New returns an engine with defaults.

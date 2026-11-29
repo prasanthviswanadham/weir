@@ -5,7 +5,10 @@ package recommend
 
 import (
 	"fmt"
+	"regexp"
+	"slices"
 	"sort"
+	"strings"
 
 	"github.com/prasanthviswanadham/weir/internal/analyze"
 	"github.com/prasanthviswanadham/weir/internal/config"
@@ -14,19 +17,95 @@ import (
 
 // Target describes the output the findings will be rendered for.
 type Target struct {
-	// Emitter is otelcol, promrelabel or servicemonitor.
+	// Emitter renders every item no route claims (otelcol, promrelabel,
+	// servicemonitor, kps-values).
 	Emitter  string
 	Topology *model.CollectorTopology
+	Routes   []Route
+	// Supports reports whether an emitter can express a finding (see
+	// emit.Emitter.Supports); nil skips the check.
+	Supports func(emitter string, f *model.Finding) (bool, string)
+}
+
+// Route is a compiled output.routes entry.
+type Route struct {
+	Emitter string
+	Match   map[string]*regexp.Regexp
+}
+
+// CompileRoutes compiles validated config routes.
+func CompileRoutes(rs []config.Route) []Route {
+	out := make([]Route, 0, len(rs))
+	for _, r := range rs {
+		cr := Route{Emitter: r.Emitter, Match: map[string]*regexp.Regexp{}}
+		for l, re := range r.Match {
+			cr.Match[l] = regexp.MustCompile("^(?:" + re + ")$")
+		}
+		out = append(out, cr)
+	}
+	return out
+}
+
+func (r Route) matches(ls model.LabelSet) bool {
+	for l, re := range r.Match {
+		if !re.MatchString(ls[l]) {
+			return false
+		}
+	}
+	return true
 }
 
 func (t Target) otel() bool { return t.Emitter == "otelcol" }
+
+// route picks the emitter for an item from its sampled series. When the
+// series split across emitters, note says so and nothing is proposed: a
+// rule in one path would leave the other path's series in place.
+func (t Target) route(it *model.Item) (emitter, note string) {
+	if len(t.Routes) == 0 || len(it.Sample) == 0 {
+		return t.Emitter, ""
+	}
+	var got []string
+	for _, ls := range it.Sample {
+		e := t.Emitter
+		for _, r := range t.Routes {
+			if r.matches(ls) {
+				e = r.Emitter
+				break
+			}
+		}
+		if !slices.Contains(got, e) {
+			got = append(got, e)
+		}
+	}
+	if len(got) == 1 {
+		return got[0], ""
+	}
+	sort.Strings(got)
+	return t.Emitter, "the series arrive by more than one path (" + strings.Join(got, ", ") + " in output.routes); Weir does not split one metric across emitters"
+}
 
 // Run builds one or more findings per item. Items that need no change get
 // an ActionNone finding so reports and the ratchet see the full picture.
 func Run(cfg *config.Config, res *analyze.Result, t Target) []*model.Finding {
 	var out []*model.Finding
 	for _, a := range res.Items {
-		out = append(out, forItem(cfg, res, a, t)...)
+		emitter, note := t.route(a.Item)
+		tt := t
+		tt.Emitter = emitter
+		origins := model.OriginsOf(a.Item)
+		for _, f := range forItem(cfg, res, a, tt) {
+			f.Emitter, f.Origins = emitter, origins
+			if f.Actionable() && f.Placement != model.PlaceReportOnly {
+				if note != "" {
+					f.Placement, f.PlacementNote = model.PlaceReportOnly, note
+				} else if t.Supports != nil {
+					if ok, why := t.Supports(emitter, f); !ok {
+						f.Placement, f.PlacementNote = model.PlaceReportOnly, why
+					}
+				}
+			}
+			out = append(out, f)
+		}
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].Saving != out[j].Saving {

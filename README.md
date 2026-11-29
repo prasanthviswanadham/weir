@@ -89,6 +89,32 @@ that Weir only rewrites this file, through pull requests.
 | `otelcol` | `filter` + `transform` processor config | drop metrics; aggregate away per-process labels |
 | `promrelabel` | `metric_relabel_configs` (managed file or `# weir:begin`/`# weir:end` markers) | drop metrics |
 | `servicemonitor` | kustomize Component patching ServiceMonitor / PodMonitor `metricRelabelings` | drop metrics |
+| `kps-values` | kube-prometheus-stack Helm values: named `# weir:begin <values path>` regions inside each component's `metricRelabelings` list | drop metrics |
+
+### Metrics that arrive by more than one path
+
+When Prometheus scrapes some metrics and an OpenTelemetry Collector pushes others,
+a rule in the wrong place never applies. `output.routes` sends each metric to an
+emitter by the labels of its series; the first match wins and `output.emitter`
+takes the rest:
+
+```yaml
+output:
+  emitter: kps-values                 # kube-prometheus-stack ServiceMonitors
+  options:
+    valuesFile: deploy/kube-prometheus-stack/values.yaml
+    fullname: kps                     # for the <fullname>-prometheus, -operator, ... jobs
+    jobs: { loki: loki.monitoring.serviceMonitor.metricRelabelings }   # extra jobs
+  routes:
+    - emitter: otelcol                # metrics pushed by the collector
+      match: { job: "otel/.*" }
+```
+
+A metric whose series split across routes stays report-only. `kps-values` puts a
+metric scraped by several jobs (for example `rest_client_*` from the kubelet and the
+apiserver) into each job's list. Helm replaces lists instead of merging them, so
+keep the chart's default entries for a list above its region; `weir init` shows the
+layout.
 
 Removing labels that identify an instance (`pod`, `instance`) needs aggregation
 across instances at a gateway. Weir reports these findings with their saving, but

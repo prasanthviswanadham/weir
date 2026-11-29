@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -107,10 +108,55 @@ type Analysis struct {
 
 // Output configures emitters and delivery.
 type Output struct {
+	// Emitter renders every finding no route claims.
 	Emitter string         `yaml:"emitter"`
 	Dir     string         `yaml:"dir"`
 	Repo    Repo           `yaml:"repo"`
 	Options map[string]any `yaml:"options"`
+	// Routes send metrics to other emitters by the labels of their series,
+	// for stacks where metrics arrive by more than one path (Prometheus
+	// scrapes and an OpenTelemetry Collector). The first match wins.
+	Routes []Route `yaml:"routes"`
+}
+
+// Route sends the metrics whose series all match Match to Emitter.
+type Route struct {
+	Emitter string `yaml:"emitter"`
+	// Match maps a label name to an anchored regex, e.g. {job: "otel-.*"}.
+	// A missing label matches as the empty string.
+	Match map[string]string `yaml:"match"`
+	// Options are merged over output.options for this emitter.
+	Options map[string]any `yaml:"options"`
+}
+
+// Emitters lists the default emitter and every routed one, without
+// duplicates, default first.
+func (o Output) Emitters() []string {
+	out := []string{o.Emitter}
+	for _, r := range o.Routes {
+		if !slices.Contains(out, r.Emitter) {
+			out = append(out, r.Emitter)
+		}
+	}
+	return out
+}
+
+// EmitterOptions returns output.options with every route's options for
+// emitter merged over them.
+func (o Output) EmitterOptions(emitter string) map[string]any {
+	out := map[string]any{}
+	for k, v := range o.Options {
+		out[k] = v
+	}
+	for _, r := range o.Routes {
+		if r.Emitter != emitter {
+			continue
+		}
+		for k, v := range r.Options {
+			out[k] = v
+		}
+	}
+	return out
 }
 
 // Repo is the config repository PRs are opened against (FR-35).
@@ -364,6 +410,19 @@ func (c *Config) Validate() error {
 			}
 			if _, err := regexp.Compile("^(?:" + re + ")$"); err != nil {
 				add("protected[%d]: invalid regex %q: %v", i, re, err)
+			}
+		}
+	}
+	for i, r := range c.Output.Routes {
+		if r.Emitter == "" {
+			add("output.routes[%d]: emitter is required", i)
+		}
+		if len(r.Match) == 0 {
+			add("output.routes[%d]: match needs at least one label", i)
+		}
+		for l, re := range r.Match {
+			if _, err := regexp.Compile("^(?:" + re + ")$"); err != nil {
+				add("output.routes[%d].match.%s: invalid regex %q: %v", i, l, re, err)
 			}
 		}
 	}

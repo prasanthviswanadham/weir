@@ -54,6 +54,13 @@ type Emitter interface {
 	Placeholders(opts Options) ([]File, error)
 }
 
+// Configurable is implemented by emitters whose Supports depends on
+// output options (for example a job-to-values-path map). Configure is
+// called once, before Supports or Render.
+type Configurable interface {
+	Configure(extra map[string]any) error
+}
+
 // Factory builds an emitter.
 type Factory func() Emitter
 

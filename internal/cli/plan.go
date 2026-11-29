@@ -8,9 +8,12 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/prasanthviswanadham/weir/internal/config"
+	emitters "github.com/prasanthviswanadham/weir/internal/emit"
 	"github.com/prasanthviswanadham/weir/internal/report"
 	"github.com/prasanthviswanadham/weir/internal/source/collector"
 	"github.com/prasanthviswanadham/weir/pkg/emit"
+	"github.com/prasanthviswanadham/weir/pkg/source"
 )
 
 func newPlanCmd(g *globals) *cobra.Command {
@@ -48,7 +51,7 @@ func newPlanCmd(g *globals) *cobra.Command {
 				if p.Diff == "" {
 					fmt.Fprintln(g.stdout, "\nNo changes to the managed files.")
 				} else {
-					fmt.Fprintf(g.stdout, "\nDiff (%s emitter):\n%s", s.cfg.Output.Emitter, p.Diff)
+					fmt.Fprintf(g.stdout, "\nDiff (%s):\n%s", strings.Join(s.cfg.Output.Emitters(), ", "), p.Diff)
 				}
 			}
 			if outDir != "" {
@@ -110,13 +113,17 @@ func newInitCmd(g *globals) *cobra.Command {
 					dir = "."
 				}
 			}
-			em, err := emit.New(cfg.Output.Emitter)
-			if err != nil {
-				return &ExitCodeError{Code: ExitConfig, Err: err}
-			}
-			files, err := em.Placeholders(emit.Options{Dir: cfg.Output.Dir, Currency: cfg.Pricing.Currency, Extra: cfg.Output.Options})
-			if err != nil {
-				return err
+			var files []emit.File
+			for _, name := range cfg.Output.Emitters() {
+				em, err := emit.New(name)
+				if err != nil {
+					return &ExitCodeError{Code: ExitConfig, Err: err}
+				}
+				fs, err := em.Placeholders(emit.Options{Dir: cfg.Output.Dir, Currency: cfg.Pricing.Currency, Extra: cfg.Output.EmitterOptions(name)})
+				if err != nil {
+					return err
+				}
+				files = append(files, fs...)
 			}
 			for _, f := range files {
 				p := filepath.Join(dir, filepath.FromSlash(f.Path))
@@ -129,52 +136,13 @@ func newInitCmd(g *globals) *cobra.Command {
 				}
 				fmt.Fprintf(g.stdout, "wrote    %s\n", p)
 			}
-			fmt.Fprintln(g.stdout)
-			switch cfg.Output.Emitter {
-			case "otelcol":
-				fmt.Fprintf(g.stdout, "Next: load %s with an extra --config and add the processors to every metrics pipeline:\n\n", filepath.Join(cfg.Output.Dir, "otelcol-processors.yaml"))
-				fmt.Fprintln(g.stdout, "  service:\n    pipelines:\n      metrics:\n        processors: [memory_limiter, k8sattributes, filter/weir, transform/weir, batch]")
-				fmt.Fprintln(g.stdout, "\nCollector config merging replaces lists, so keep the processors list in your own file.")
-			case "promrelabel":
-				fmt.Fprintln(g.stdout, "Next: in prometheus.yml, under each scrape job's metric_relabel_configs, add:\n\n  metric_relabel_configs:\n    # weir:begin\n    # weir:end\n\nand set output.options.prometheusConfig: prometheus.yml")
-			case "servicemonitor":
-				fmt.Fprintf(g.stdout, "Next: add `components: [./%s]` to your kustomization.yaml and list target monitors in output.options.targets.\n", cfg.Output.Dir)
+			for _, name := range cfg.Output.Emitters() {
+				printNextSteps(g, cfg, name)
 			}
 			// Wiring check for collector sources.
 			for _, spec := range cfg.Sources {
-				if spec.Type != "collector" {
-					continue
-				}
-				var o collector.Options
-				if err := spec.Decode(&o); err != nil {
+				if err := wiringCheck(g, spec, dir); err != nil {
 					return err
-				}
-				fmt.Fprintln(g.stdout, "\nWiring check:")
-				for _, f := range append(o.Files, filesFrom(o.RepoPaths)...) {
-					data, err := os.ReadFile(filepath.Join(dir, f.Path))
-					if err != nil {
-						fmt.Fprintf(g.stdout, "  %s: cannot read (%v)\n", f.Path, err)
-						continue
-					}
-					cfgs, err := collector.Parse(data)
-					if err != nil {
-						fmt.Fprintf(g.stdout, "  %s: %v\n", f.Path, err)
-						continue
-					}
-					for _, c := range cfgs {
-						state := "OK"
-						if !c.WiredFilter || !c.WiredTransform {
-							var miss []string
-							if !c.WiredFilter {
-								miss = append(miss, "filter/weir")
-							}
-							if !c.WiredTransform {
-								miss = append(miss, "transform/weir")
-							}
-							state = "missing " + strings.Join(miss, " and ")
-						}
-						fmt.Fprintf(g.stdout, "  %s (%s): %s\n", f.Path, c.Tier, state)
-					}
 				}
 			}
 			_ = ctx
@@ -184,6 +152,68 @@ func newInitCmd(g *globals) *cobra.Command {
 	cmd.Flags().StringVar(&dir, "dir", "", "config repo checkout to write into (default output.repo.local or .)")
 	cmd.Flags().BoolVar(&force, "force", false, "overwrite existing managed files")
 	return cmd
+}
+
+func printNextSteps(g *globals, cfg *config.Config, emitter string) {
+	fmt.Fprintln(g.stdout)
+	switch emitter {
+	case "kps-values":
+		fmt.Fprintln(g.stdout, "Next (kps-values): in your kube-prometheus-stack values, put a named region inside each")
+		fmt.Fprintln(g.stdout, "metricRelabelings list Weir may add to, after the entries you keep, for example:")
+		fmt.Fprintln(g.stdout)
+		fmt.Fprint(g.stdout, emitters.KPSMarkerHelp())
+		fmt.Fprintln(g.stdout, "\nSetting a list in your values replaces the chart's default for it, so copy the")
+		fmt.Fprintln(g.stdout, "chart's default entries (helm show values) above the region. Then set")
+		fmt.Fprintln(g.stdout, "output.options.valuesFile to that file. `weir plan` names any region it still needs.")
+	case "otelcol":
+		fmt.Fprintf(g.stdout, "Next: load %s with an extra --config and add the processors to every metrics pipeline:\n\n", filepath.Join(cfg.Output.Dir, "otelcol-processors.yaml"))
+		fmt.Fprintln(g.stdout, "  service:\n    pipelines:\n      metrics:\n        processors: [memory_limiter, k8sattributes, filter/weir, transform/weir, batch]")
+		fmt.Fprintln(g.stdout, "\nCollector config merging replaces lists, so keep the processors list in your own file.")
+	case "promrelabel":
+		fmt.Fprintln(g.stdout, "Next: in prometheus.yml, under each scrape job's metric_relabel_configs, add:\n\n  metric_relabel_configs:\n    # weir:begin\n    # weir:end\n\nand set output.options.prometheusConfig: prometheus.yml")
+	case "servicemonitor":
+		fmt.Fprintf(g.stdout, "Next: add `components: [./%s]` to your kustomization.yaml and list target monitors in output.options.targets.\n", cfg.Output.Dir)
+	}
+}
+
+// wiringCheck reports whether a collector source's configs have the Weir
+// processors wired in.
+func wiringCheck(g *globals, spec source.Spec, dir string) error {
+	if spec.Type != "collector" {
+		return nil
+	}
+	var o collector.Options
+	if err := spec.Decode(&o); err != nil {
+		return err
+	}
+	fmt.Fprintln(g.stdout, "\nWiring check:")
+	for _, f := range append(o.Files, filesFrom(o.RepoPaths)...) {
+		data, err := os.ReadFile(filepath.Join(dir, f.Path))
+		if err != nil {
+			fmt.Fprintf(g.stdout, "  %s: cannot read (%v)\n", f.Path, err)
+			continue
+		}
+		cfgs, err := collector.Parse(data)
+		if err != nil {
+			fmt.Fprintf(g.stdout, "  %s: %v\n", f.Path, err)
+			continue
+		}
+		for _, c := range cfgs {
+			state := "OK"
+			if !c.WiredFilter || !c.WiredTransform {
+				var miss []string
+				if !c.WiredFilter {
+					miss = append(miss, "filter/weir")
+				}
+				if !c.WiredTransform {
+					miss = append(miss, "transform/weir")
+				}
+				state = "missing " + strings.Join(miss, " and ")
+			}
+			fmt.Fprintf(g.stdout, "  %s (%s): %s\n", f.Path, c.Tier, state)
+		}
+	}
+	return nil
 }
 
 func filesFrom(paths []string) []collector.File {

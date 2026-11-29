@@ -141,3 +141,20 @@ func TestProposeSchedule(t *testing.T) {
 		t.Fatalf("interval: %+v %v", iv, err)
 	}
 }
+
+func TestRoutesValidation(t *testing.T) {
+	_, err := Parse([]byte("output:\n  routes:\n    - emitter: otelcol\n      match: { job: \"(\" }\n    - match: { job: x }\n"))
+	if err == nil || !strings.Contains(err.Error(), "invalid regex") || !strings.Contains(err.Error(), "emitter is required") {
+		t.Fatalf("err = %v", err)
+	}
+	c, err := Parse([]byte("output:\n  emitter: kps-values\n  options: { a: 1, b: 1 }\n  routes:\n    - { emitter: otelcol, match: { job: x }, options: { b: 2 } }\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e := c.Output.Emitters(); len(e) != 2 || e[0] != "kps-values" || e[1] != "otelcol" {
+		t.Errorf("emitters = %v", e)
+	}
+	if o := c.Output.EmitterOptions("otelcol"); o["a"] != 1 || o["b"] != 2 {
+		t.Errorf("options = %v", o)
+	}
+}
