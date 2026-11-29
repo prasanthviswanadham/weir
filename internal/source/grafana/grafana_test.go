@@ -183,7 +183,7 @@ func TestCustomVariableNames(t *testing.T) {
 			t.Errorf("pattern %q matches an unrelated metric", p)
 		}
 	}
-	if !regexp.MustCompile("^(?:" + patterns[1] + ")$").MatchString("up") && !regexp.MustCompile("^(?:" + patterns[0] + ")$").MatchString("up") {
+	if !regexp.MustCompile("^(?:"+patterns[1]+")$").MatchString("up") && !regexp.MustCompile("^(?:"+patterns[0]+")$").MatchString("up") {
 		t.Errorf("$family should match up: %q", patterns)
 	}
 	if refs := refsByMetric(b.References)["tempodb_blocklist_poll_duration_seconds_bucket"]; len(refs) != 1 {
