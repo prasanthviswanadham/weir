@@ -30,6 +30,8 @@ type Data struct {
 	// Incomplete is true when a required source failed (FR-53).
 	Incomplete bool
 	Emitter    string
+	// Notices are analysis problems shown in full in every format.
+	Notices []string
 	// MinAge is how long a metric must exist before it is judged.
 	MinAge time.Duration
 }
@@ -160,6 +162,12 @@ func Table(w io.Writer, d *Data, f Filter) {
 	fmt.Fprintf(w, "Total cost %s/mo · waste found %s/mo · in this change %s/mo (%d proposed, %d deferred, %d blocked, %d report-only)\n\n",
 		Money(d.Currency, t.TotalMonthly), Money(d.Currency, t.WasteMonthly), Money(d.Currency, t.ProposedSaving),
 		t.ProposedCount, t.DeferredCount, t.BlockedCount, t.ReportOnlyCount)
+	for _, n := range d.Notices {
+		fmt.Fprintf(w, "NOTICE: %s\n", n)
+	}
+	if len(d.Notices) > 0 {
+		fmt.Fprintln(w)
+	}
 	note := d.tooNewNote()
 	if len(fs) == 0 {
 		if note != "" {
@@ -206,7 +214,7 @@ func JSON(w io.Writer, d *Data, f Filter) error {
 	doc := JSONDoc{
 		Schema: "weir.report/v1", Version: version.Version, Generated: d.Now, Mode: d.Mode, Currency: d.Currency,
 		Window: config.FormatDuration(d.Window), Incomplete: d.Incomplete, Totals: d.Totals, Coverage: d.Coverage,
-		Findings: d.visible(f), Warnings: d.Warnings,
+		Findings: d.visible(f), Warnings: append(append([]string(nil), d.Notices...), d.Warnings...),
 	}
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
@@ -352,6 +360,9 @@ func writeCoverage(w io.Writer, d *Data) {
 	fmt.Fprintf(w, "%s.\n\n", checked(d.Coverage.Kinds))
 	if note := d.tooNewNote(); note != "" {
 		fmt.Fprintf(w, "%s\n\n", note)
+	}
+	for _, n := range d.Notices {
+		fmt.Fprintf(w, "> **Notice:** %s\n\n", escape(n))
 	}
 	var failed []string
 	for _, s := range d.Coverage.Sources {

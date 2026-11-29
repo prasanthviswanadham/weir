@@ -12,6 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/prasanthviswanadham/weir/internal/analyze"
 	"github.com/prasanthviswanadham/weir/internal/config"
 	"github.com/prasanthviswanadham/weir/internal/engine"
 	"github.com/prasanthviswanadham/weir/pkg/model"
@@ -174,6 +175,23 @@ func printInventory(g *globals, col *engine.Collected, limit int) {
 				refs += refsBy[n]
 			}
 			fmt.Fprintf(tw, "%d\t%d\t%s\t%s\t\n", it.Series, refs, it.Type, it.Name)
+		}
+		_ = tw.Flush()
+	}
+	if ps := analyze.BroadPatterns(col.Items, col.References, 0.05); len(ps) > 0 {
+		fmt.Fprintln(g.stdout, "\nReferences that match metrics by name pattern (REFS above counts exact names only):")
+		tw = tabwriter.NewWriter(g.stdout, 2, 4, 2, ' ', 0)
+		fmt.Fprintln(tw, "  MATCHES\tPATTERN\tREFERENCE\tQUERY")
+		for i, p := range ps {
+			if i == 15 {
+				fmt.Fprintf(tw, "  … %d more\n", len(ps)-15)
+				break
+			}
+			q := p.Ref.Query
+			if len(q) > 100 {
+				q = q[:100] + "…"
+			}
+			fmt.Fprintf(tw, "  %d\t%s\t%s\t%s\n", p.Matches, p.Pattern, p.Ref.Source.String(), q)
 		}
 		_ = tw.Flush()
 	}

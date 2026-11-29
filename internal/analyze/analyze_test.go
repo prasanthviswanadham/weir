@@ -1,6 +1,7 @@
 package analyze
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -105,5 +106,24 @@ func TestUnparsedAndRegexRefs(t *testing.T) {
 	res := Run(cfg(t, ""), Input{Now: time.Now(), Items: []*model.Item{a, b}, References: refs})
 	if len(res.Items[0].Refs) != 2 || len(res.Items[1].Refs) != 1 {
 		t.Fatalf("refs: %d %d", len(res.Items[0].Refs), len(res.Items[1].Refs))
+	}
+}
+
+func TestBroadPatternIsNoticed(t *testing.T) {
+	var items []*model.Item
+	for i := range 30 {
+		items = append(items, &model.Item{Name: fmt.Sprintf("m_%d", i), Series: 10, AgeChecked: true, ExistedAtMinAge: true, Labels: map[string]*model.LabelInfo{}})
+	}
+	refs := []model.Reference{
+		{Source: model.SourceRef{Kind: model.KindDashboard, ID: "explore"}, NameRegex: ".+", Query: `count({job="x"})`},
+		{Source: model.SourceRef{Kind: model.KindDashboard, ID: "narrow"}, NameRegex: "m_1", Query: `m_1`},
+	}
+	res := Run(cfg(t, ""), Input{Now: time.Now(), Items: items, References: refs})
+	if len(res.Notices) != 1 || !strings.Contains(res.Notices[0], "explore") || !strings.Contains(res.Notices[0], "30 of 30") {
+		t.Fatalf("notices = %q", res.Notices)
+	}
+	ps := BroadPatterns(items, refs, 0)
+	if len(ps) != 2 || ps[0].Matches != 30 || ps[1].Matches != 1 {
+		t.Fatalf("patterns = %+v", ps)
 	}
 }

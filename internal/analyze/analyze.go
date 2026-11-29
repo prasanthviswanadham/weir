@@ -58,6 +58,8 @@ type Result struct {
 	TotalSeries  int64
 	UsersKnown   bool
 	Window       time.Duration
+	// Notices are problems with the analysis itself that every report shows.
+	Notices []string
 }
 
 // Run analyses every item.
@@ -133,7 +135,29 @@ func Run(cfg *config.Config, in Input) *Result {
 		res.TotalMonthly += a.MonthlyCost
 		res.TotalSeries += it.Series
 	}
+	res.Notices = broadNotices(in.Items, in.References)
 	return res
+}
+
+// broadNotices reports pattern references that match most metrics: each
+// makes everything it matches count as used.
+func broadNotices(items []*model.Item, refs []model.Reference) []string {
+	if len(items) < 20 {
+		return nil
+	}
+	var out []string
+	for _, p := range BroadPatterns(items, refs, 0.5) {
+		out = append(out, fmt.Sprintf("%s matches %d of %d metrics by name pattern %s, so all of them count as used. Query: %s",
+			p.Ref.Source.String(), p.Matches, len(items), p.Pattern, shorten(p.Ref.Query, 160)))
+	}
+	return out
+}
+
+func shorten(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return s[:n] + "…"
 }
 
 // Cost converts series or bytes into a monthly amount (FR-14).
