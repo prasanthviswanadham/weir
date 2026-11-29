@@ -15,7 +15,20 @@ linters:
     gosec:
       excludes:
         - G304 # reading files from configured paths is the point of the tool
+        - G703 # same: paths come from weir.yaml or the user's kubeconfig
+  exclusions:
+    presets:
+      # Unchecked Close, Remove and fmt.Fprint* errors on report writers.
+      - std-error-handling
+      - common-false-positives
+    rules:
+      - path: _test\.go
+        linters: [gosec]
 formatters:
   enable:
     - gofmt
     - goimports
+issues:
+  # Show every issue, not the first three of each kind.
+  max-issues-per-linter: 0
+  max-same-issues: 0

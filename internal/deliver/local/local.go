@@ -57,7 +57,8 @@ func (p *Provider) UpsertPR(ctx context.Context, spec deliver.PRSpec) (deliver.P
 	files = append(files, emit.File{Path: filepath.ToSlash(filepath.Join(p.Subdir, BodyFile)), Content: []byte("# " + spec.Title + "\n\n" + spec.Body)})
 	for _, f := range files {
 		full := filepath.Join(p.Dir, filepath.FromSlash(f.Path))
-		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+		// Files in the user's repo checkout: normal repo permissions, like git.
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil { //nolint:gosec // G301: repo checkout
 			return deliver.PRRef{}, false, err
 		}
 		if err := os.WriteFile(full, f.Content, 0o644); err != nil { // #nosec G306 -- config files
@@ -80,13 +81,15 @@ func (p *Provider) GetPR(_ context.Context, n int) (*deliver.PRRef, error) {
 
 // Comment appends to the PR body file.
 func (p *Provider) Comment(_ context.Context, _ deliver.PRRef, body string) error {
-	f, err := os.OpenFile(filepath.Join(p.Dir, p.Subdir, BodyFile), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	f, err := os.OpenFile(filepath.Join(p.Dir, p.Subdir, BodyFile), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644) //nolint:gosec // G302: file in the repo checkout
 	if err != nil {
 		return err
 	}
-	defer f.Close()
-	_, err = f.WriteString("\n\n---\n\n" + body + "\n")
-	return err
+	if _, err := f.WriteString("\n\n---\n\n" + body + "\n"); err != nil {
+		_ = f.Close()
+		return err
+	}
+	return f.Close()
 }
 
 // OpenRevert is not supported locally: use git revert.
@@ -98,7 +101,7 @@ func (p *Provider) OpenRevert(context.Context, deliver.PRRef, string, string) (d
 func (p *Provider) CommitFiles(_ context.Context, branch string, files []emit.File, _ string) error {
 	for _, f := range files {
 		full := filepath.Join(p.Dir, ".weir", branch, filepath.FromSlash(f.Path))
-		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(full), 0o750); err != nil {
 			return err
 		}
 		if err := os.WriteFile(full, f.Content, 0o600); err != nil {

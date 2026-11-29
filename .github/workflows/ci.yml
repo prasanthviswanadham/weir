@@ -26,7 +26,7 @@ jobs:
           go-version-file: go.mod
       - uses: golangci/golangci-lint-action@v8
         with:
-          version: v2.1.6
+          version: v2.15.0
   e2e:
     # Real Prometheus + otelcol-contrib in Docker (test/e2e/smoke.sh).
     runs-on: ubuntu-latest

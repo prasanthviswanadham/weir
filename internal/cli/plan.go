@@ -78,7 +78,7 @@ func pct(a, b int64) float64 {
 func writeFiles(dir string, files []emit.File) error {
 	for _, f := range files {
 		p := filepath.Join(dir, filepath.FromSlash(f.Path))
-		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil { //nolint:gosec // G301: rendered repo files
 			return err
 		}
 		if err := os.WriteFile(p, f.Content, 0o644); err != nil { // #nosec G306 -- config files, not secrets

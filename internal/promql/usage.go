@@ -193,7 +193,7 @@ func analyseSelector(vs *parser.VectorSelector, path []parser.Node, opts Options
 			}
 
 		case *parser.BinaryExpr:
-			var other parser.Expr = n.LHS
+			other := n.LHS
 			if sameNode(child, n.LHS) {
 				other = n.RHS
 			}
