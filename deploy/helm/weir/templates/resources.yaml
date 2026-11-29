@@ -1,0 +1,165 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "weir.fullname" . }}
+  labels:
+    {{- include "weir.labels" . | nindent 4 }}
+data:
+  weir.yaml: |
+    {{- toYaml .Values.config | nindent 4 }}
+---
+{{- if and .Values.state.persistence (not .Values.state.existingClaim) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "weir.fullname" . }}
+  labels:
+    {{- include "weir.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: ["ReadWriteOnce"]
+  {{- with .Values.state.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.state.size }}
+---
+{{- end }}
+{{- if .Values.serviceAccount.create }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "weir.serviceAccountName" . }}
+  labels:
+    {{- include "weir.labels" . | nindent 4 }}
+  {{- with .Values.serviceAccount.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+---
+{{- end }}
+{{- if .Values.rbac.create }}
+{{- if eq .Values.rbac.scope "cluster" }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "weir.fullname" . }}-read
+  labels:
+    {{- include "weir.labels" . | nindent 4 }}
+rules:
+  {{- include "weir.rules" . | nindent 2 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ include "weir.fullname" . }}-read
+  labels:
+    {{- include "weir.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ include "weir.fullname" . }}-read
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "weir.serviceAccountName" . }}
+    namespace: {{ .Release.Namespace }}
+---
+{{- else }}
+{{- range .Values.rbac.namespaces }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "weir.fullname" $ }}-read
+  namespace: {{ . }}
+  labels:
+    {{- include "weir.labels" $ | nindent 4 }}
+rules:
+  {{- include "weir.rules" $ | nindent 2 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "weir.fullname" $ }}-read
+  namespace: {{ . }}
+  labels:
+    {{- include "weir.labels" $ | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "weir.fullname" $ }}-read
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "weir.serviceAccountName" $ }}
+    namespace: {{ $.Release.Namespace }}
+---
+{{- end }}
+{{- end }}
+{{- end }}
+{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "weir.fullname" . }}
+  labels:
+    {{- include "weir.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "weir.selectorLabels" . | nindent 6 }}
+  policyTypes: ["Ingress", "Egress"]
+  ingress: []
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+    - to:
+        {{- range .Values.networkPolicy.monitoringNamespaces }}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ . }}
+        {{- end }}
+    # Git provider and the Kubernetes API. Narrow with extraEgress if you can.
+    - ports:
+        - { port: 443, protocol: TCP }
+        - { port: 6443, protocol: TCP }
+    {{- with .Values.networkPolicy.extraEgress }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+---
+{{- end }}
+{{- if .Values.prometheusRule.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "weir.fullname" . }}
+  labels:
+    {{- include "weir.labels" . | nindent 4 }}
+    {{- with .Values.prometheusRule.labels }}{{ toYaml . | nindent 4 }}{{ end }}
+spec:
+  groups:
+    - name: weir
+      rules:
+        - alert: WeirProposeStale
+          expr: time() - max(weir_last_success_timestamp_seconds{task="propose"}) > 8 * 86400
+          for: 1h
+          labels: { severity: warning }
+          annotations:
+            summary: Weir has not completed a proposal run in 8 days.
+        - alert: WeirSourceDown
+          expr: min by (source) (weir_source_up) == 0
+          for: 6h
+          labels: { severity: warning }
+          annotations:
+            summary: "Weir cannot read source {{`{{ $labels.source }}`}}; required sources block proposals."
+        - alert: WeirJobFailed
+          expr: kube_job_status_failed{namespace="{{ .Release.Namespace }}", job_name=~"{{ include "weir.fullname" . }}-.*"} > 0
+          labels: { severity: warning }
+          annotations:
+            summary: A Weir job failed. Check its logs.
+{{- end }}

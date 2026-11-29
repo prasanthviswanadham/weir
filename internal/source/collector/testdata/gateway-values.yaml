@@ -1,0 +1,11 @@
+mode: deployment
+config:
+  receivers: { otlp: { protocols: { grpc: {} } } }
+  exporters:
+    prometheusremotewrite: { endpoint: http://mimir/api/v1/push, add_metric_suffixes: true }
+  service:
+    pipelines:
+      metrics:
+        receivers: [otlp]
+        processors: [memory_limiter, filter/weir, transform/weir, batch]
+        exporters: [prometheusremotewrite]

@@ -1,0 +1,7 @@
+bin/
+dist/
+.weir/
+docs/
+test/e2e/
+*.md
+!README.md

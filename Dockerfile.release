@@ -1,0 +1,8 @@
+# Used by goreleaser: the binary is already built for the target platform.
+FROM gcr.io/distroless/static:nonroot
+ARG TARGETPLATFORM
+COPY ${TARGETPLATFORM}/weir /usr/local/bin/weir
+USER 65532:65532
+WORKDIR /var/lib/weir
+ENTRYPOINT ["/usr/local/bin/weir"]
+CMD ["run", "--config", "/etc/weir/weir.yaml"]

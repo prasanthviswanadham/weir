@@ -1,0 +1,24 @@
+mode: plan
+window: 7d
+minAge: 1s
+sources:
+  - type: prometheus
+    url: http://localhost:19091
+    required: true
+  - type: grafana
+    paths: ["dashboards/*.json"]
+    required: true
+  - type: rulefiles
+    paths: ["rules/*.yaml"]
+  - type: querylog
+    path: query.log
+  - type: collector
+    files: [{ path: otel/gateway.yaml }]
+pricing: { perSeriesMonth: 0.05 }
+protected:
+  - name: "up|scrape_.*"
+limits: { maxSeriesPercentPerPR: 30 }
+output:
+  emitter: otelcol
+  repo: { local: repo }
+state: { path: .weir/state.json }

@@ -1,0 +1,25 @@
+{
+  "uid": "api-overview",
+  "title": "API overview",
+  "templating": {
+    "list": [
+      {"name": "namespace", "type": "query", "datasource": {"type": "prometheus", "uid": "prom"},
+       "query": {"query": "label_values(kube_pod_info, namespace)", "refId": "A"}},
+      {"name": "metric", "type": "query", "datasource": {"type": "prometheus"},
+       "query": "metrics(http_)", "regex": "/^http_server_.*/"},
+      {"name": "interval", "type": "interval", "query": "1m,5m"}
+    ]
+  },
+  "panels": [
+    {"type": "row", "title": "Traffic", "panels": [
+      {"type": "timeseries", "title": "RPS", "datasource": {"type": "prometheus", "uid": "prom"},
+       "targets": [{"expr": "sum by (route, code) (rate(http_requests_total{namespace=~\"$namespace\"}[$__rate_interval]))", "legendFormat": "{{route}} {{code}}"}]}
+    ]},
+    {"type": "timeseries", "title": "Latency", "datasource": {"type": "prometheus", "uid": "prom"},
+     "targets": [{"expr": "histogram_quantile(0.99, sum by (le) (rate(http_request_duration_seconds_bucket[5m])))"}]},
+    {"type": "timeseries", "title": "Dynamic", "targets": [{"expr": "sum(rate($metric[5m]))"}]},
+    {"type": "logs", "title": "Logs", "datasource": {"type": "loki", "uid": "loki"},
+     "targets": [{"expr": "{app=\"api\"} |= \"error\""}]},
+    {"type": "stat", "title": "Broken", "targets": [{"expr": "sum(rate(broken_metric_total[5m]"}]}
+  ]
+}

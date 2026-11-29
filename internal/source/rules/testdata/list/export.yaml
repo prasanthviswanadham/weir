@@ -1,0 +1,15 @@
+# Shape of `kubectl get prometheusrules -A -o yaml`.
+apiVersion: v1
+kind: List
+items:
+  - apiVersion: monitoring.coreos.com/v1
+    kind: PrometheusRule
+    metadata: { name: node, namespace: monitoring }
+    spec:
+      groups:
+        - name: node
+          rules:
+            - alert: NodeDown
+              expr: up{job="node"} == 0
+            - record: instance:cpu:rate5m
+              expr: sum by (instance) (rate(node_cpu_seconds_total[5m]))

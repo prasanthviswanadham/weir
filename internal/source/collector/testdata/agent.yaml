@@ -1,0 +1,18 @@
+receivers:
+  prometheus: { config: { scrape_configs: [] } }
+  otlp: { protocols: { grpc: {} } }
+processors:
+  memory_limiter: {}
+  k8sattributes: {}
+  batch: {}
+exporters:
+  loadbalancing:
+    routing_key: metric
+    protocol: { otlp: {} }
+    resolver: { dns: { hostname: gateway } }
+service:
+  pipelines:
+    metrics:
+      receivers: [otlp, prometheus]
+      processors: [memory_limiter, k8sattributes, filter/weir, batch]
+      exporters: [loadbalancing]

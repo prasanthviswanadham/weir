@@ -1,0 +1,73 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test -race -count=1 ./...
+      - run: CGO_ENABLED=0 go build ./cmd/weir
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: golangci/golangci-lint-action@v8
+        with:
+          version: v2.1.6
+  e2e:
+    # Real Prometheus + otelcol-contrib in Docker (test/e2e/smoke.sh).
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Smoke test
+        shell: bash  # -eo pipefail, so a failure is not hidden by tee
+        run: KEEP=1 ./test/e2e/smoke.sh 2>&1 | tee e2e.log
+      - name: Collect e2e artifacts
+        if: always()
+        run: |
+          dir=$(sed -n 's/^kept //p' e2e.log | tail -1)
+          mkdir -p e2e-artifacts && cp e2e.log e2e-artifacts/
+          [ -n "$dir" ] && cp -r "$dir"/. e2e-artifacts/ || true
+          rm -f e2e-artifacts/weir
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e
+          path: e2e-artifacts
+  chart:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - run: helm lint deploy/helm/weir
+      - run: ./hack/check-chart-rbac.sh
+  dco:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check Signed-off-by on every commit
+        run: |
+          base=${{ github.event.pull_request.base.sha }}
+          head=${{ github.event.pull_request.head.sha }}
+          missing=$(git log --format='%H %(trailers:key=Signed-off-by,valueonly)' "$base..$head" | awk 'NF==1{print $1}')
+          if [ -n "$missing" ]; then echo "Commits missing Signed-off-by:"; echo "$missing"; exit 1; fi

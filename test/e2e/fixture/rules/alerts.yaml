@@ -1,0 +1,7 @@
+groups:
+  - name: prometheus
+    rules:
+      - alert: PrometheusConfigReloadFailed
+        expr: prometheus_config_last_reload_successful == 0
+      - alert: TargetDown
+        expr: up == 0

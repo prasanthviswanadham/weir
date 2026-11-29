@@ -1,0 +1,8 @@
+groups:
+  - name: api
+    rules:
+      - alert: HighErrorRate
+        expr: sum by (route) (rate(http_requests_total{code=~"5.."}[5m])) / sum by (route) (rate(http_requests_total[5m])) > 0.05
+        for: 10m
+      - record: route:http_requests:rate5m
+        expr: sum by (route) (rate(http_requests_total[5m]))

@@ -1,0 +1,10 @@
+Weir runs as the CronJob {{ include "weir.fullname" . }} ({{ .Values.schedule }}, {{ .Values.timeZone }}), mode: {{ .Values.config.mode }}.
+
+Run it now and read the result:
+  kubectl -n {{ .Release.Namespace }} create job --from=cronjob/{{ include "weir.fullname" . }} weir-manual-$(date +%s)
+  kubectl -n {{ .Release.Namespace }} logs -l app.kubernetes.io/instance={{ .Release.Name }} --tail=200
+
+{{- if eq .Values.config.mode "report" }}
+
+Report mode makes no changes. When the findings look right, set config.mode: plan, then propose.
+{{- end }}

@@ -1,0 +1,88 @@
+image:
+  repository: ghcr.io/prasanthviswanadham/weir
+  # Defaults to .Chart.AppVersion.
+  tag: ""
+  # Prefer pinning by digest, e.g. sha256:...
+  digest: ""
+  pullPolicy: IfNotPresent
+
+# Hourly; `weir run` decides which tasks are due (see config.schedule).
+schedule: "7 * * * *"
+timeZone: UTC
+activeDeadlineSeconds: 3000
+backoffLimit: 1
+successfulJobsHistoryLimit: 3
+failedJobsHistoryLimit: 5
+suspend: false
+
+# Rendered into weir.yaml. Start in report mode; switch to propose once the
+# findings look right. Credentials are references only (tokenEnv/tokenFile).
+config:
+  mode: report
+  window: 30d
+  minAge: 14d
+  sources: []
+  pricing: {}
+  protected: []
+  limits:
+    maxSeriesPercentPerPR: 20
+  output:
+    emitter: otelcol
+  state:
+    type: file
+    path: /var/lib/weir/state.json
+
+# Existing Secrets mounted as files under /var/run/secrets/weir/<name>/ and,
+# with envFrom: true, also exposed as environment variables. The chart never
+# renders secret values.
+existingSecrets: []
+#  - name: weir-grafana
+#    envFrom: true
+#  - name: weir-git-app
+
+extraEnv: []
+
+state:
+  persistence: true
+  size: 2Gi
+  storageClass: ""
+  existingClaim: ""
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+rbac:
+  create: true
+  # cluster: read CRDs in every namespace; namespaced: only in rbac.namespaces.
+  scope: cluster
+  namespaces: []
+  # Read Sloth/Pyrra SLO CRDs and grafana-operator dashboards.
+  sloCRDs: true
+  grafanaOperator: false
+
+networkPolicy:
+  enabled: true
+  # Namespace label value of kubernetes.io/metadata.name where backends run.
+  monitoringNamespaces: [monitoring]
+  # Extra egress rules (e.g. a CIDR for an external Mimir).
+  extraEgress: []
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    memory: 1Gi
+
+podAnnotations: {}
+podLabels: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+prometheusRule:
+  # Alerts on Weir itself. Needs config.selfMetrics so the metrics exist.
+  enabled: false
+  labels: {}

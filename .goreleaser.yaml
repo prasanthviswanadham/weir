@@ -1,0 +1,40 @@
+version: 2
+project_name: weir
+before:
+  hooks:
+    - go mod tidy
+builds:
+  - id: weir
+    main: ./cmd/weir
+    env: [CGO_ENABLED=0]
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w
+      - -X github.com/prasanthviswanadham/weir/internal/version.Version={{.Version}}
+      - -X github.com/prasanthviswanadham/weir/internal/version.Commit={{.ShortCommit}}
+      - -X github.com/prasanthviswanadham/weir/internal/version.Date={{.Date}}
+archives:
+  - formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+checksum:
+  name_template: checksums.txt
+sboms:
+  - artifacts: archive
+dockers_v2:
+  - images: ["ghcr.io/prasanthviswanadham/weir"]
+    tags: ["{{ .Version }}", "latest"]
+    platforms: [linux/amd64, linux/arm64]
+    dockerfile: Dockerfile.release
+signs:
+  - cmd: cosign
+    artifacts: checksum
+    args: ["sign-blob", "--yes", "--output-signature=${signature}", "${artifact}"]
+docker_signs:
+  - artifacts: manifests
+    args: ["sign", "--yes", "${artifact}"]
+changelog:
+  use: github

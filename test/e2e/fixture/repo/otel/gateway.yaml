@@ -1,0 +1,12 @@
+receivers:
+  otlp: { protocols: { grpc: {} } }
+processors:
+  batch: {}
+exporters:
+  prometheusremotewrite: { endpoint: http://prometheus:9090/api/v1/write }
+service:
+  pipelines:
+    metrics:
+      receivers: [otlp]
+      processors: [filter/weir, transform/weir, batch]
+      exporters: [prometheusremotewrite]

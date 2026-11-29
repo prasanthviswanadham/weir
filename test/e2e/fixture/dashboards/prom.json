@@ -1,0 +1,6 @@
+{"uid":"prom-overview","title":"Prometheus overview","panels":[
+ {"title":"Requests","datasource":{"type":"prometheus"},"targets":[{"expr":"sum by (handler, code) (rate(prometheus_http_requests_total[$__rate_interval]))"}]},
+ {"title":"Samples","targets":[{"expr":"rate(prometheus_tsdb_head_samples_appended_total[5m])"}]},
+ {"title":"Memory","targets":[{"expr":"process_resident_memory_bytes{job=\"prometheus\"}"}]},
+ {"title":"Rule groups","targets":[{"expr":"count(prometheus_rule_group_last_duration_seconds)"}]}
+]}

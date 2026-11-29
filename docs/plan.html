@@ -1,0 +1,1228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Weir Project Plan</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: engineering design doc. Cool water-tinted neutrals, one deep-channel accent,
+   sticky section index on wide screens, single reading column (~72ch) with wide tables/diagrams scrolling in place. */
+:root {
+  --bg: #f4f7f8;
+  --surface: #ffffff;
+  --ink: #15222b;
+  --muted: #586a76;
+  --line: #d6e0e5;
+  --accent: #0d6684;
+  --accent-soft: #e2f0f5;
+  --code-bg: #edf2f5;
+  --chip-bg: #e7eef2;
+  --chip-ink: #24414f;
+
+  --font-display: "Space Grotesk", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-body: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --step--1: 0.8125rem;
+  --step-0: 0.9688rem;
+  --step-1: 1.125rem;
+  --step-2: 1.5rem;
+  --step-3: 2.25rem;
+  color-scheme: light;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0d1418;
+    --surface: #131d23;
+    --ink: #e2eaef;
+    --muted: #94a6b2;
+    --line: #253540;
+    --accent: #62bcd9;
+    --accent-soft: #143140;
+    --code-bg: #10191f;
+    --chip-bg: #1b2a33;
+    --chip-ink: #b9d4e0;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0d1418;
+  --surface: #131d23;
+  --ink: #e2eaef;
+  --muted: #94a6b2;
+  --line: #253540;
+  --accent: #62bcd9;
+  --accent-soft: #143140;
+  --code-bg: #10191f;
+  --chip-bg: #1b2a33;
+  --chip-ink: #b9d4e0;
+  color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: var(--step-0);
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--accent); text-underline-offset: 2px; }
+a:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+
+/* Header */
+.masthead {
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  margin-top: calc(-1 * env(safe-area-inset-top, 0px));
+  padding-top: env(safe-area-inset-top, 0px);
+}
+.masthead-inner {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding-block: 2.5rem 2rem;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid;
+  gap: 0.75rem;
+}
+.brand { display: flex; align-items: center; gap: 0.75rem; }
+.brand svg { width: 44px; height: 28px; flex: none; }
+.brand-name {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: var(--step-3);
+  letter-spacing: -0.02em;
+  line-height: 1;
+  margin: 0;
+}
+.subtitle {
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: var(--step-1);
+  color: var(--muted);
+  margin: 0;
+}
+.meta { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.25rem; }
+.meta span {
+  font-size: var(--step--1);
+  font-family: var(--font-mono);
+  color: var(--chip-ink);
+  background: var(--chip-bg);
+  border-radius: 4px;
+  padding: 0.15rem 0.5rem;
+}
+.meta a { font-size: var(--step--1); align-self: center; }
+
+/* Page grid */
+.page {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding-block: 2rem 4rem;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2.5rem;
+}
+@media (min-width: 1040px) {
+  .page { grid-template-columns: 220px minmax(0, 1fr); }
+}
+
+/* Section index */
+.toc { display: none; }
+@media (min-width: 1040px) {
+  .toc {
+    display: block;
+    position: sticky;
+    top: calc(env(safe-area-inset-top, 0px) + 1.5rem);
+    align-self: start;
+    max-height: calc(100vh - 3rem);
+    overflow-y: auto;
+  }
+  .toc-mobile { display: none; }
+}
+.toc-title {
+  font-family: var(--font-display);
+  font-size: var(--step--1);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  margin: 0 0 0.75rem;
+}
+.toc ol, .toc-mobile ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.125rem; }
+.toc a, .toc-mobile a {
+  display: grid;
+  grid-template-columns: 1.75rem 1fr;
+  gap: 0.25rem;
+  padding: 0.3rem 0.5rem;
+  border-radius: 4px;
+  color: var(--ink);
+  text-decoration: none;
+  font-size: var(--step--1);
+  line-height: 1.35;
+}
+.toc a:hover, .toc-mobile a:hover { background: var(--accent-soft); }
+.toc a.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.toc-num { font-family: var(--font-mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+.toc-mobile {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 6px;
+  padding: 0.5rem 0.75rem;
+}
+.toc-mobile summary { cursor: pointer; font-family: var(--font-display); font-weight: 600; }
+.toc-mobile ol { margin-top: 0.5rem; }
+
+/* Content */
+.content { min-width: 0; }
+.content > * { max-width: 72ch; }
+.content > .table-wrap, .content > .code-wrap, .content > .diagram { max-width: 100%; }
+
+.lede {
+  font-size: var(--step-1);
+  line-height: 1.55;
+  border-left: 3px solid var(--accent);
+  padding: 0.25rem 0 0.25rem 1.25rem;
+  margin: 0 0 1rem;
+}
+.lede p { margin: 0; }
+.lede strong { font-weight: 600; }
+
+h2, h3, h4 {
+  font-family: var(--font-display);
+  text-wrap: balance;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+h2 {
+  font-size: var(--step-2);
+  font-weight: 600;
+  margin: 3.5rem 0 1rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--line);
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  scroll-margin-top: 1rem;
+}
+.h-num {
+  font-family: var(--font-mono);
+  font-size: var(--step-0);
+  font-weight: 500;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+h3 { font-size: var(--step-1); font-weight: 600; margin: 2.25rem 0 0.75rem; scroll-margin-top: 1rem; }
+h4 { font-size: var(--step-0); margin: 1.5rem 0 0.5rem; }
+p { margin: 0 0 1rem; }
+ul, ol { padding-left: 1.25rem; margin: 0 0 1rem; }
+li { margin: 0.25rem 0; }
+li.task { list-style: none; margin-left: -1.25rem; display: flex; gap: 0.6rem; align-items: baseline; }
+li.task .box {
+  width: 0.85rem; height: 0.85rem; flex: none;
+  border: 1.5px solid var(--muted); border-radius: 3px;
+  transform: translateY(0.1rem);
+}
+strong { font-weight: 600; }
+
+code {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  background: var(--code-bg);
+  border-radius: 3px;
+  padding: 0.08em 0.32em;
+  overflow-wrap: anywhere;
+}
+.code-wrap {
+  position: relative;
+  margin: 0 0 1.25rem;
+  background: var(--code-bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow-x: auto;
+}
+.code-wrap pre { margin: 0; padding: 1rem 1.1rem; }
+.code-wrap code {
+  background: none; padding: 0; font-size: var(--step--1); line-height: 1.6;
+  overflow-wrap: normal; white-space: pre;
+}
+.code-lang {
+  position: sticky; float: right; left: 0; top: 0;
+  font-family: var(--font-mono); font-size: 0.6875rem; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--muted); padding: 0.4rem 0.6rem 0 0;
+}
+
+.table-wrap {
+  overflow-x: auto;
+  margin: 0 0 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+}
+table { border-collapse: collapse; width: 100%; font-size: var(--step--1); line-height: 1.5; }
+th, td { text-align: left; vertical-align: top; padding: 0.55rem 0.8rem; border-bottom: 1px solid var(--line); }
+th {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  background: var(--bg);
+  white-space: nowrap;
+}
+tbody tr:last-child td { border-bottom: 0; }
+td:first-child { font-weight: 500; }
+td { min-width: 9ch; }
+
+.fr {
+  font-family: var(--font-mono);
+  font-size: 0.8em;
+  font-weight: 500;
+  color: var(--chip-ink);
+  background: var(--chip-bg);
+  border-radius: 3px;
+  padding: 0.05em 0.35em;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.diagram {
+  margin: 0 0 1.5rem;
+  padding: 1rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow-x: auto;
+}
+.diagram pre.mermaid { margin: 0; font-family: var(--font-mono); font-size: var(--step--1); color: var(--muted); white-space: pre; }
+.diagram svg { display: block; margin: 0 auto; max-width: 100%; height: auto; }
+
+blockquote { margin: 0 0 1rem; padding-left: 1rem; border-left: 3px solid var(--line); color: var(--muted); }
+hr { border: 0; border-top: 1px solid var(--line); margin: 2rem 0; }
+
+.colophon {
+  margin-top: 4rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+  font-size: var(--step--1);
+  color: var(--muted);
+}
+</style>
+</head>
+<body>
+<header class="masthead">
+  <div class="masthead-inner">
+    <div class="brand">
+      <svg viewBox="0 0 44 28" aria-hidden="true">
+        <path d="M2 10 H20 V22 H42" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linejoin="round"/>
+        <path d="M2 6 C8 3, 14 9, 20 6 C24 4, 26 10, 30 14 C33 17, 37 16, 42 17" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round"/>
+      </svg>
+      <h1 class="brand-name">Weir</h1>
+    </div>
+    <p class="subtitle">Project plan and architecture</p>
+    <div class="meta">
+      <span>Status: draft v1</span>
+      <span>27 Nov 2026</span>
+      <span>Working name, check pending</span>
+      <span>Apache-2.0</span>
+      <a href="./requirements.md">Requirements</a>
+      <a href="./deployment-plan.md">Deployment plan</a>
+    </div>
+  </div>
+</header>
+
+<div class="page">
+  <nav class="toc" aria-label="Sections">
+    <p class="toc-title">Sections</p>
+    <ol>
+<li><a href="#1-goals-non-goals-principles"><span class="toc-num">1</span>Goals, non-goals, principles</a></li>
+<li><a href="#2-positioning"><span class="toc-num">2</span>Positioning</a></li>
+<li><a href="#3-key-decisions"><span class="toc-num">3</span>Key decisions</a></li>
+<li><a href="#4-architecture"><span class="toc-num">4</span>Architecture</a></li>
+<li><a href="#5-core-algorithms"><span class="toc-num">5</span>Core algorithms</a></li>
+<li><a href="#6-opentelemetry-integration"><span class="toc-num">6</span>OpenTelemetry integration</a></li>
+<li><a href="#7-prometheus-native-path-fr-22"><span class="toc-num">7</span>Prometheus-native path (FR-22)</a></li>
+<li><a href="#8-delivery-and-pr-lifecycle-fr-35-fr-41-fr-48"><span class="toc-num">8</span>Delivery and PR lifecycle (FR-35–FR-41, FR-48)</a></li>
+<li><a href="#9-deployment-summary-full-detail-in-deployment-plan-md"><span class="toc-num">9</span>Deployment (summary; full detail in deployment-plan.md)</a></li>
+<li><a href="#10-interfaces"><span class="toc-num">10</span>Interfaces</a></li>
+<li><a href="#11-quality-and-testing"><span class="toc-num">11</span>Quality and testing</a></li>
+<li><a href="#12-roadmap"><span class="toc-num">12</span>Roadmap</a></li>
+<li><a href="#13-upstream-engagement"><span class="toc-num">13</span>Upstream engagement</a></li>
+<li><a href="#14-risks"><span class="toc-num">14</span>Risks</a></li>
+<li><a href="#15-open-questions"><span class="toc-num">15</span>Open questions</a></li>
+<li><a href="#16-next-steps-week-1"><span class="toc-num">16</span>Next steps (week 1)</a></li>
+    </ol>
+  </nav>
+
+  <main class="content">
+    <details class="toc-mobile">
+      <summary>Sections</summary>
+      <ol>
+<li><a href="#1-goals-non-goals-principles"><span class="toc-num">1</span>Goals, non-goals, principles</a></li>
+<li><a href="#2-positioning"><span class="toc-num">2</span>Positioning</a></li>
+<li><a href="#3-key-decisions"><span class="toc-num">3</span>Key decisions</a></li>
+<li><a href="#4-architecture"><span class="toc-num">4</span>Architecture</a></li>
+<li><a href="#5-core-algorithms"><span class="toc-num">5</span>Core algorithms</a></li>
+<li><a href="#6-opentelemetry-integration"><span class="toc-num">6</span>OpenTelemetry integration</a></li>
+<li><a href="#7-prometheus-native-path-fr-22"><span class="toc-num">7</span>Prometheus-native path (FR-22)</a></li>
+<li><a href="#8-delivery-and-pr-lifecycle-fr-35-fr-41-fr-48"><span class="toc-num">8</span>Delivery and PR lifecycle (FR-35–FR-41, FR-48)</a></li>
+<li><a href="#9-deployment-summary-full-detail-in-deployment-plan-md"><span class="toc-num">9</span>Deployment (summary; full detail in deployment-plan.md)</a></li>
+<li><a href="#10-interfaces"><span class="toc-num">10</span>Interfaces</a></li>
+<li><a href="#11-quality-and-testing"><span class="toc-num">11</span>Quality and testing</a></li>
+<li><a href="#12-roadmap"><span class="toc-num">12</span>Roadmap</a></li>
+<li><a href="#13-upstream-engagement"><span class="toc-num">13</span>Upstream engagement</a></li>
+<li><a href="#14-risks"><span class="toc-num">14</span>Risks</a></li>
+<li><a href="#15-open-questions"><span class="toc-num">15</span>Open questions</a></li>
+<li><a href="#16-next-steps-week-1"><span class="toc-num">16</span>Next steps (week 1)</a></li>
+      </ol>
+    </details>
+<div class="lede"><p><strong>Weir finds telemetry nobody uses and opens a reviewed pull request that stops collecting it.</strong>
+It reads usage across dashboards, alerts, rules, SLOs and queries. It ranks waste by money saved,
+checks that every proposed rule keeps all queries returning the same results, and writes OpenTelemetry
+Collector or Prometheus config. It never applies changes itself.</p>
+</div>
+<h2 id="1-goals-non-goals-principles"><span class="h-num">1</span>Goals, non-goals, principles</h2>
+<p><strong>Goals (MVP = v0.1, metrics)</strong></p>
+<ul>
+<li>Build a usage inventory for every metric and label: who uses it, how often, and what it costs.</li>
+<li>Recommend the gentlest change that saves money: drop, aggregate labels away, or downsample.</li>
+<li>Never break a dashboard, alert or SLO. Guardrails are on by default and can&#39;t be silently skipped.</li>
+<li>Deliver through Git: a dry-run diff, a PR with evidence, measured savings after merge, a one-command revert.</li>
+</ul>
+<p><strong>Non-goals (all releases):</strong> running a pipeline, proxy or backend; auto-applying changes; ML or LLM-based decisions; billing integration. Paid SaaS sources are left to community plug-ins.</p>
+<p><strong>Principles</strong></p>
+<ul>
+<li>Vendor-neutral, Apache-2.0, no paid tier.</li>
+<li>Read-only on infrastructure and outbound-only on the network.</li>
+<li>Every decision can be explained from evidence.</li>
+<li>Fail closed: missing usage data never makes something look &quot;unused&quot;.</li>
+<li>Never block on upstream. Work with released components and contribute fixes in parallel.</li>
+</ul>
+<h2 id="2-positioning"><span class="h-num">2</span>Positioning</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>Layer</th>
+<th>Existing</th>
+<th>Gap Weir fills</th>
+</tr>
+</thead><tbody><tr>
+<td>Enforcement</td>
+<td>OTel Collector processors, Prometheus relabel, vmagent</td>
+<td>Applies rules well but doesn&#39;t decide what to drop</td>
+</tr>
+<tr>
+<td>Policy format</td>
+<td>OTel Telemetry Policy (emerging)</td>
+<td>Nothing generates policies from evidence</td>
+</tr>
+<tr>
+<td>Usage analysis (OSS)</td>
+<td>mimirtool analyze (AGPL), perses/metrics-usage, prom-analytics-proxy</td>
+<td>Reports usage but writes no rules, safety checks, savings estimates or PRs</td>
+</tr>
+<tr>
+<td>End to end (paid)</td>
+<td>Grafana Adaptive Metrics, Chronosphere, Datadog MwL</td>
+<td>Each works only inside its own backend, and you pay for it</td>
+</tr>
+</tbody></table></div>
+<p><strong>Weir is the open recommender between your usage data and your collector.</strong> The Collector stays in charge of enforcement and your team stays in charge of approval. metrics-usage and prom-analytics-proxy become Weir <em>sources</em>; the Collector and Telemetry Policy are Weir&#39;s <em>outputs</em>.</p>
+<h2 id="3-key-decisions"><span class="h-num">3</span>Key decisions</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>#</th>
+<th>Decision</th>
+<th>Rationale</th>
+</tr>
+</thead><tbody><tr>
+<td>K1</td>
+<td><strong>Go</strong></td>
+<td>Reuses the real PromQL parser, prometheus-operator types, <code>otlptranslator</code>, GitHub and GitLab clients, and pdata/OTTL tooling</td>
+</tr>
+<tr>
+<td>K2</td>
+<td><strong>Apache-2.0, DCO, CNCF code of conduct</strong></td>
+<td>Usual for the ecosystem. <strong>No code copied from mimirtool (AGPL)</strong></td>
+</tr>
+<tr>
+<td>K3</td>
+<td><strong>Compiled-in plug-ins plus an <code>exec</code> source</strong></td>
+<td>One Go interface per extension point. <code>exec</code> runs any program that outputs JSON, so contributors can use any language without an RPC plug-in framework</td>
+</tr>
+<tr>
+<td>K4</td>
+<td><strong>Stable finding IDs</strong> (versioned hash)</td>
+<td><span class="fr">FR-26</span> rule comments, <span class="fr">FR-41</span> PR updates, <span class="fr">FR-38</span> verification and the <span class="fr">FR-48</span> ratchet all depend on them</td>
+</tr>
+<tr>
+<td>K5</td>
+<td><strong>Managed files</strong></td>
+<td>Weir edits only files it owns (<code>weir/…</code>), wired in once with <code>weir init</code>. It never rewrites user YAML</td>
+</tr>
+<tr>
+<td>K6</td>
+<td><strong>One entry point, <code>weir run</code></strong>, with internal scheduling</td>
+<td>A single CronJob and a single state store, with no lock contention</td>
+</tr>
+<tr>
+<td>K7</td>
+<td><strong>Pluggable state</strong>: SQLite on a PVC, or a git branch</td>
+<td>CronJob and CI both work. State holds aggregates only, never label values</td>
+</tr>
+<tr>
+<td>K8</td>
+<td><strong>Emitter interface</strong> for every output format</td>
+<td>Telemetry Policy becomes one more emitter, so its stability never blocks a release</td>
+</tr>
+<tr>
+<td>K9</td>
+<td><strong>Our own query-log reader</strong>, plus adapters</td>
+<td>prom-analytics-proxy and metrics-usage are optional sources, not dependencies</td>
+</tr>
+<tr>
+<td>K10</td>
+<td><strong>Cross-instance aggregation in OTel is gated</strong> behind a prototype</td>
+<td>Not proven correct with existing processors (see §6.4)</td>
+</tr>
+</tbody></table></div>
+<h2 id="4-architecture"><span class="h-num">4</span>Architecture</h2>
+<h3 id="4-1-system-context">4.1 System context</h3>
+<figure class="diagram"><pre class="mermaid">flowchart LR
+  subgraph DataPath["Data path (Weir is never here)"]
+    Apps["Apps / SDKs / exporters"] --&gt; Agent["Agent collectors&lt;br/&gt;(DaemonSet)"]
+    Agent --&gt; Gateway["Gateway collectors&lt;br/&gt;(Deployment)"]
+    Gateway --&gt; Backend[("Prometheus / Mimir /&lt;br/&gt;Thanos / VictoriaMetrics")]
+    Backend --&gt; Grafana["Grafana / Perses"]
+  end
+
+  subgraph Control["Control loop"]
+    Weir["Weir&lt;br/&gt;(CronJob / CI / CLI)"]
+    Repo[("Config repo&lt;br/&gt;collector + Prometheus config")]
+    GitOps["Argo CD / Flux / CD"]
+    Humans(["SRE reviewers"])
+  end
+
+  Backend -- "series, cardinality,&lt;br/&gt;query log (read-only)" --&gt; Weir
+  Grafana -- "dashboards, alerts&lt;br/&gt;(read-only)" --&gt; Weir
+  K8s[("K8s API&lt;br/&gt;PrometheusRule, ServiceMonitor,&lt;br/&gt;Sloth, Pyrra")] -- "read-only" --&gt; Weir
+  Repo -- "collector config&lt;br/&gt;(discovery)" --&gt; Weir
+  Weir -- "pull request:&lt;br/&gt;rules + evidence + savings" --&gt; Repo
+  Humans -- "review / merge" --&gt; Repo
+  Repo --&gt; GitOps --&gt; Agent
+  GitOps --&gt; Gateway
+  Weir -. "self-metrics (OTLP)" .-&gt; Gateway</pre></figure>
+<h3 id="4-2-component-architecture">4.2 Component architecture</h3>
+<figure class="diagram"><pre class="mermaid">flowchart TB
+  subgraph Sources["Sources (plug-ins)"]
+    S1["prometheus-compatible&lt;br/&gt;inventory"]
+    S2["grafana / perses&lt;br/&gt;dashboards"]
+    S3["rule files, PrometheusRule,&lt;br/&gt;Grafana alerts"]
+    S4["SLOs: Sloth, Pyrra, OpenSLO"]
+    S5["query log: Loki, ES,&lt;br/&gt;agent, analytics proxy"]
+    S6["manual refs, exec"]
+    S7["collector config&lt;br/&gt;(from repo)"]
+  end
+
+  Sources --&gt; Norm["Normalizer&lt;br/&gt;PromQL usage extraction,&lt;br/&gt;template variables,&lt;br/&gt;name/attribute mapping"]
+  Norm --&gt; Inv[("Inventory + Usage graph")]
+  State[("State store&lt;br/&gt;window, first-seen, PRs")] &lt;--&gt; Inv
+
+  Inv --&gt; Analyze["Analyzer&lt;br/&gt;classify, score, cost,&lt;br/&gt;rank, owners, evidence"]
+  Analyze --&gt; Rec["Recommender&lt;br/&gt;gentlest action per item"]
+  Rec --&gt; Guard["Guardrails&lt;br/&gt;protected, too-new,&lt;br/&gt;invariance, size cap"]
+  Guard --&gt; Emit["Emitters&lt;br/&gt;otelcol, prom relabel,&lt;br/&gt;ServiceMonitor patch"]
+  Guard --&gt; Report["Reports&lt;br/&gt;table, markdown, json"]
+  Emit --&gt; Deliver["Delivery&lt;br/&gt;dry-run, PR upsert,&lt;br/&gt;verify, revert, ratchet"]
+  Report --&gt; Deliver
+  Deliver --&gt; Git[("GitHub / GitLab")]
+  Analyze --&gt; Metrics["Self-metrics&lt;br/&gt;(OTLP / Pushgateway)"]</pre></figure>
+<h3 id="4-3-run-lifecycle-weir-run-hourly">4.3 Run lifecycle (<code>weir run</code>, hourly)</h3>
+<figure class="diagram"><pre class="mermaid">sequenceDiagram
+  autonumber
+  participant Cron as CronJob
+  participant W as weir run
+  participant St as State store
+  participant Src as Sources
+  participant G as Git provider
+
+  Cron-&gt;&gt;W: start
+  W-&gt;&gt;St: lock and load (due tasks)
+  alt collect due (1h)
+    W-&gt;&gt;Src: incremental query-log / proxy usage, series counts
+    W-&gt;&gt;St: merge daily aggregates, update first-seen
+  end
+  alt snapshot due (24h)
+    W-&gt;&gt;Src: dashboards, rules, SLOs, CRDs, collector config
+  end
+  alt propose due (weekly)
+    W-&gt;&gt;W: analyze → recommend → guard → emit
+    alt any required source failed
+      W--&gt;&gt;W: fail closed (no PR change), report "incomplete"
+    else
+      W-&gt;&gt;G: upsert branch weir/proposal + PR (by finding IDs)
+    end
+  end
+  alt verify due (24h)
+    W-&gt;&gt;G: find merged Weir PRs
+    W-&gt;&gt;Src: before/after series, collector self-telemetry
+    W-&gt;&gt;G: comment realised savings
+  end
+  W-&gt;&gt;St: save, unlock
+  W--&gt;&gt;Cron: push self-metrics, exit code</pre></figure>
+<h3 id="4-4-data-model-pkg-model">4.4 Data model (<code>pkg/model</code>)</h3>
+<div class="code-wrap"><span class="code-lang">go</span><pre><code>type Item struct {
+    Signal        Signal            // metric | log_stream | span_attr (v0.2+)
+    Name          string            // backend name, e.g. http_server_request_duration_seconds_bucket
+    CollectorName string            // name inside collector, e.g. http.server.request.duration (§6.2)
+    Labels        map[string]Label  // name -&gt; cardinality, location (datapoint | resource), redundant?
+    Series        int64
+    SamplesPerDay int64
+    BytesPerDay   int64
+    FirstSeen     time.Time
+    Owner         Owner             // team / namespace / service (FR-47)
+}
+
+type Reference struct {
+    Source         SourceRef  // kind (dashboard|alert|recording|slo|adhoc|manual), id, url
+    Item           string
+    MatcherLabels  []string
+    GroupingLabels []string
+    UsesAllLabels  bool       // raw selector reaches output, `without`, unknown
+    AggPath        []AggStep  // e.g. rate → sum by(le) → histogram_quantile (for invariance)
+    LastSeen       time.Time
+    Executions     int64      // over window
+    Users          int        // unique users, 0 = unknown
+    Protected      bool       // alert, recording rule, SLO (FR-27)
+}
+
+type Finding struct {
+    ID          string        // "WEIR-" + versioned hash(signal, item, action, labels)
+    Item        string
+    Class       Class         // used | partly_used | unused | too_new | protected
+    Score       float64       // FR-12
+    MonthlyCost Money
+    Action      Action        // drop | aggregate(keep []string) | labeldrop | downsample(interval)
+    Saving      Money
+    Risk        Risk          // low | medium | high
+    Evidence    Evidence      // sources checked, counts, last seen (FR-16), never label values
+    BlockedBy   []Block       // guardrail + offending query
+    Placement   Placement     // agent | gateway | prometheus | report-only (+ reason)
+}</code></pre></div>
+<h3 id="4-5-extension-points-pkg">4.5 Extension points (<code>pkg/...</code>)</h3>
+<div class="code-wrap"><span class="code-lang">go</span><pre><code>// Source: one per backend or format (FR-10)
+type Source interface {
+    Name() string
+    Required() bool                                   // required sources fail closed
+    Collect(ctx context.Context, r CollectRequest) (*Batch, error)
+}
+type Batch struct {
+    Items      []model.Item
+    References []model.Reference
+    Coverage   Coverage   // what was checked, for evidence: "412 dashboards, 88 rules"
+}
+
+// Emitter: one per output format (FR-21, FR-22, FR-23)
+type Emitter interface {
+    Name() string
+    Supports(a model.Action, p model.Placement) (bool, string) // false + reason → report-only
+    Render(ctx context.Context, fs []model.Finding, current []byte) (Rendered, error)
+}
+
+// Provider: one per Git host (FR-35)
+type Provider interface {
+    UpsertPR(ctx context.Context, spec PRSpec) (PRRef, error)   // branch weir/proposal, idempotent
+    MergedPRs(ctx context.Context, since time.Time) ([]PRRef, error)
+    Comment(ctx context.Context, pr PRRef, body string) error
+    OpenRevert(ctx context.Context, pr PRRef) (PRRef, error)
+}
+
+// StateStore: sqlite | gitBranch | none (s3 in v0.2)
+type StateStore interface {
+    Lock(ctx context.Context) (Unlock, error)
+    Load(ctx context.Context) (*State, error)
+    Save(ctx context.Context, s *State) error
+}</code></pre></div>
+<h3 id="4-6-repository-layout">4.6 Repository layout</h3>
+<div class="code-wrap"><pre><code>cmd/weir/                     CLI (cobra): run, inventory, analyze, plan, propose, verify, revert, check, init
+pkg/model/                    public data model
+pkg/source/ pkg/emit/ pkg/deliver/ pkg/state/   public interfaces + registries
+internal/source/
+  prometheus/                 Prometheus, Mimir, Thanos, VictoriaMetrics, Cortex inventory
+  grafana/  perses/           dashboards (API, files, grafana-operator, ConfigMaps)
+  rulefiles/ promoperator/ grafanaalerts/
+  slo/                        Sloth, Pyrra, OpenSLO
+  querylog/                   file, Loki, Elasticsearch, prom-analytics-proxy, metrics-usage
+  collector/                  collector config from repo (tiers, exporters, wiring, distro)
+  manual/ exec/
+internal/promql/              usage extraction + invariance analysis
+internal/naming/              backend ↔ collector name/attribute mapping
+internal/analyze/             classify, score, cost, rank, owners, evidence
+internal/recommend/           action selection + placement
+internal/guard/               guardrails (non-skippable)
+internal/emit/otelcol/ internal/emit/promrelabel/ internal/emit/servicemonitor/
+internal/report/              table, markdown, json
+internal/deliver/github/ internal/deliver/gitlab/
+internal/state/sqlite/ internal/state/gitbranch/
+internal/selfmetrics/
+cmd/weir-querylog-agent/      optional sidecar
+deploy/helm/weir/  deploy/manifests/  action.yml  templates/weir.gitlab-ci.yml
+test/fixtures/  test/e2e/kind/  test/prototype/aggregation/
+docs/</code></pre></div>
+<h2 id="5-core-algorithms"><span class="h-num">5</span>Core algorithms</h2>
+<h3 id="5-1-label-usage-extraction-fr-13-fr-20">5.1 Label-usage extraction (<span class="fr">FR-13</span>, <span class="fr">FR-20</span>)</h3>
+<p>Parse each query with <code>prometheus/promql/parser</code>, after replacing Grafana variables (<code>$x</code>, <code>${x}</code>, <code>[[x]]</code>, <code>$__interval</code>, <code>$__rate_interval</code>) with placeholders. For each selector of metric M, the labels used are the union of:</p>
+<ol>
+<li>labels in matchers (including <code>=~</code> on variables);</li>
+<li><code>by(...)</code> labels;</li>
+<li>for <code>without(X)</code>: <strong>all labels except X</strong>;</li>
+<li>labels in <code>on()</code>, <code>ignoring()</code> and <code>group_left/right(...)</code>;</li>
+<li>source labels of <code>label_replace</code> and <code>label_join</code>;</li>
+<li><strong>all labels</strong>, if the selector reaches the output without aggregation, plus <code>{{label}}</code> in <code>legendFormat</code>.</li>
+</ol>
+<p>If the metric name itself is a variable or a <code>__name__=~</code> regex, every metric it matches counts as used. When unsure, always assume a label is used. Template variables (<code>label_values(M, L)</code>) count as references to M and L.</p>
+<h3 id="5-2-query-invariance-fr-30">5.2 Query invariance (<span class="fr">FR-30</span>)</h3>
+<p>Aggregating label L away in the collector is a <strong>sum</strong>. A query gives the same result afterwards only if L is summed away before any other operation:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Verdict</th>
+<th>Query shapes</th>
+</tr>
+</thead><tbody><tr>
+<td>Same result</td>
+<td><code>sum by(X)</code> with L ∉ X; anything built on sums (<code>histogram_quantile(sum by(le) …)</code>, ratios of sums); <code>group</code></td>
+</tr>
+<tr>
+<td>Approximate → medium risk</td>
+<td><code>rate</code> / <code>increase</code> over the aggregated series (sum of rates vs rate of sums, differing only around counter resets)</td>
+</tr>
+<tr>
+<td><strong>Blocks the rule</strong></td>
+<td><code>count</code>, <code>avg</code>, <code>min</code>/<code>max</code> over L, <code>topk</code>/<code>bottomk</code>, <code>quantile</code>, <code>stddev</code>, <code>count_values</code>, raw selectors, <code>without</code> that keeps L</td>
+</tr>
+</tbody></table></div>
+<p>A rule that would change any query&#39;s result is blocked, and the finding names that query. The optional empirical check compares the original and rewritten query over historical data with <code>query_range</code>, for simple shapes.</p>
+<h3 id="5-3-scoring-and-cost-fr-12-fr-14-fr-15">5.3 Scoring and cost (<span class="fr">FR-12</span>, <span class="fr">FR-14</span>, <span class="fr">FR-15</span>)</h3>
+<ul>
+<li><code>score = references + executions × (uniqueUsers / totalUsers)</code> over the window. If there is no user data, the ratio is 1 and the evidence says so.</li>
+<li><code>monthlyCost = series × pricePerSeriesMonth</code>, or <code>bytesPerDay × 30 × pricePerGB</code>.</li>
+<li>Saving for an aggregation = <code>series − count(count by (kept labels)(M))</code>. Saving for a downsample is in proportion to the reduction in samples.</li>
+<li>Findings are ranked by <code>saving</code> (largest first), then grouped by owner (<span class="fr">FR-47</span>).</li>
+</ul>
+<h3 id="5-4-recommendation-per-metric-m">5.4 Recommendation, per metric M</h3>
+<div class="code-wrap"><pre><code>protected (alert / recording rule / SLO / protected list) → no change, listed as protected
+first seen &lt; minAge                                     → too_new, no change
+no references and 0 executions in window                → drop                     (low risk)
+partly used, unused labels U drive cardinality:
+   U are datapoint attributes within one resource (OTel)   → aggregate(keep = used labels)
+   U redundant (count(M) == count(count without(U)(M)))    → labeldrop (Prom) / delete attrs (OTel)
+   U are cross-instance (pod, instance, resource attrs)    → report-only "needs gateway aggregation" (MVP)
+used, scraped at &lt; 60s, every query uses step ≥ 60s and
+   no alert or rate window needs finer resolution          → downsample (OTel gateway / per target in Prom)</code></pre></div>
+<h3 id="5-5-guardrail-order-fr-27-fr-31-always-on">5.5 Guardrail order (<span class="fr">FR-27</span>–<span class="fr">FR-31</span>), always on</h3>
+<ol>
+<li>Protected: alerts, recording rules, SLOs, and the user&#39;s protected list (name, regex, namespace, team).</li>
+<li>Too new (<code>minAge</code>, default 14 days).</li>
+<li>Invariance against every known query (§5.2).</li>
+<li>Placement check: the emitter must support the action at the chosen tier. Otherwise the finding is report-only.</li>
+<li>Size cap: greedily take findings by saving until <code>maxSeriesPercentPerPR</code> (default 20%) is reached. The rest wait for the next PR.</li>
+<li>Risk label: low or medium go in the PR, high goes in the report only.</li>
+</ol>
+<h2 id="6-opentelemetry-integration"><span class="h-num">6</span>OpenTelemetry integration</h2>
+<h3 id="6-1-touchpoints">6.1 Touchpoints</h3>
+<ol>
+<li><strong>Read</strong> what the collectors deliver to backends, and <strong>read the collector config</strong> from the config repo.</li>
+<li><strong>Write</strong> processor config to managed files through PRs.</li>
+<li><strong>Verify</strong> using backend series counts and the collectors&#39; own metrics.</li>
+</ol>
+<p>No direct connection to a collector until v0.3 (OpAMP).</p>
+<h3 id="6-2-collector-discovery-and-naming-new-fr-50-fr-51">6.2 Collector discovery and naming (new: <span class="fr">FR-50</span>, <span class="fr">FR-51</span>)</h3>
+<p>The <code>collector</code> source reads the collector config from the repo and finds:</p>
+<ul>
+<li>the pipelines and the tier of each collector (agent or gateway);</li>
+<li>the exporters and their translation settings;</li>
+<li>whether <code>filter/weir</code> and <code>transform/weir</code> are wired into the pipelines;</li>
+<li>the collector build (contrib or a custom OCB build, which may lack <code>transform</code>).</li>
+</ul>
+<p><code>internal/naming</code> maps backend names back to names inside the collector, using the exporters&#39; own translator:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>In the backend</th>
+<th>Inside the collector</th>
+</tr>
+</thead><tbody><tr>
+<td><code>http_server_request_duration_seconds_bucket</code></td>
+<td><code>http.server.request.duration</code> (histogram, unit <code>s</code>)</td>
+</tr>
+<tr>
+<td><code>job</code>, <code>instance</code></td>
+<td>resource <code>service.namespace/service.name</code>, <code>service.instance.id</code></td>
+</tr>
+<tr>
+<td><code>k8s_namespace_name</code></td>
+<td>resource <code>k8s.namespace.name</code></td>
+</tr>
+<tr>
+<td>scraped <code>node_cpu_seconds_total</code></td>
+<td>the same name, or with suffix trimmed (depends on receiver version)</td>
+</tr>
+</tbody></table></div>
+<p>If a name is ambiguous, the finding is marked &quot;needs mapping hint&quot; and left out of the PR.</p>
+<h3 id="6-3-managed-file-and-one-time-wiring">6.3 Managed file and one-time wiring</h3>
+<div class="code-wrap"><span class="code-lang">yaml</span><pre><code># weir/otelcol-processors.yaml  (managed by Weir)
+processors:
+  filter/weir:
+    error_mode: ignore
+    metrics:
+      metric:
+        # WEIR-7f3a1c drop · 0 refs (412 dashboards, 88 rules, 6 SLOs, 30d query log) · 1.2M series · ~$2,400/mo
+        - 'name == "grpc.server.handled.latency.debug"'
+  transform/weir:
+    error_mode: ignore
+    metric_statements:
+      - context: metric
+        statements:
+          # WEIR-91bd02 aggregate · removes datapoint attrs url.full, user_agent.original, client.address
+          # keeps http.route, http.request.method, http.response.status_code (used by 14 dashboards, 3 alerts)
+          - 'aggregate_on_attributes("sum", ["http.route", "http.request.method", "http.response.status_code"]) where name == "http.server.request.duration"'</code></pre></div>
+<div class="code-wrap"><span class="code-lang">yaml</span><pre><code># user's collector config, wired once by `weir init`
+service:
+  pipelines:
+    metrics:
+      receivers:  [otlp, prometheus]
+      processors: [memory_limiter, k8sattributes, filter/weir, transform/weir, batch]
+      exporters:  [prometheusremotewrite]</code></pre></div>
+<p>The processors go after <code>k8sattributes</code> (the protected list and owner grouping need its attributes) and before <code>batch</code>. When several collector config files are merged, <strong>lists are replaced</strong>, so Weir changes only what its processors contain, never the pipeline lists.</p>
+<h3 id="6-4-placement-by-tier-new-fr-52-and-the-aggregation-boundary">6.4 Placement by tier (new: <span class="fr">FR-52</span>) and the aggregation boundary</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>Action</th>
+<th>Tier</th>
+<th>Status</th>
+</tr>
+</thead><tbody><tr>
+<td>Drop a metric</td>
+<td>Agent (earliest), or gateway</td>
+<td><strong>MVP</strong>, stock <code>filter</code></td>
+</tr>
+<tr>
+<td>Remove redundant attributes</td>
+<td>Any</td>
+<td><strong>MVP</strong></td>
+</tr>
+<tr>
+<td>Aggregate <strong>datapoint attributes within one resource</strong> (case 1)</td>
+<td>Any</td>
+<td><strong>MVP</strong>, stock <code>transform</code> <code>aggregate_on_attributes</code></td>
+</tr>
+<tr>
+<td>Aggregate <strong>across instances</strong> (<code>pod</code>, <code>instance</code>, resource attributes) (case 2)</td>
+<td>Gateway with routing by metric</td>
+<td><strong>Gated.</strong> Report-only until §11 prototype proves a correct chain</td>
+</tr>
+<tr>
+<td>Downsample</td>
+<td>Gateway (<code>interval</code> processor)</td>
+<td>MVP, report-only unless a gateway exists</td>
+</tr>
+</tbody></table></div>
+<p><strong>Why case 2 is gated.</strong> <code>aggregate_on_attributes</code> merges only points in the same batch and under the same resource. Merging across instances would need all of these: routing every stream of the metric to one gateway replica; separating that one metric from others in the same resource; removing resource attributes and merging the now-identical resources (<code>groupbyattrs</code>); handling temporality (<code>cumulativetodelta</code> → aggregate → <code>deltatocumulative</code>); and aligning points in time across batches (<code>interval</code>). Separating one metric and aligning in time are where existing components are likely to fall short. <strong>That is the only place Weir may need an upstream contribution (§13).</strong></p>
+<h3 id="6-5-verification-fr-38">6.5 Verification (<span class="fr">FR-38</span>)</h3>
+<ul>
+<li><strong>Backend:</strong> series and samples per day for the affected items, before and after.</li>
+<li><strong>Collector:</strong> <code>otelcol_processor_filter_datapoints_filtered{processor=&quot;filter/weir&quot;}</code>, incoming and outgoing items for <code>transform/weir</code>, and <code>otelcol_exporter_sent_metric_points</code>, when the collector&#39;s self-telemetry is scraped.</li>
+</ul>
+<h2 id="7-prometheus-native-path-fr-22"><span class="h-num">7</span>Prometheus-native path (<span class="fr">FR-22</span>)</h2>
+<ul>
+<li><strong>Drop:</strong> <code>metric_relabel_configs</code> / <code>metricRelabelings</code> with <code>action: drop</code> on <code>__name__</code>.</li>
+<li><strong>labeldrop:</strong> only when the label is <strong>redundant</strong> (<code>count(M) == count(count without(L)(M))</code> over the window). Otherwise series would merge, Prometheus would reject duplicate samples, and the finding stays report-only.</li>
+<li><strong>Downsample:</strong> only per target, through the ServiceMonitor/PodMonitor <code>interval</code>. Proposed only when every metric of that target qualifies.</li>
+<li><strong>Where rules go:</strong> kustomize patches for ServiceMonitor and PodMonitor; for plain <code>prometheus.yml</code>, inside <code># weir:begin job=&lt;name&gt;</code> … <code># weir:end</code> markers.</li>
+<li><strong>Later:</strong> a vmagent stream-aggregation emitter (v0.2), which supports real aggregation without OTel.</li>
+</ul>
+<h2 id="8-delivery-and-pr-lifecycle-fr-35-fr-41-fr-48"><span class="h-num">8</span>Delivery and PR lifecycle (<span class="fr">FR-35</span>–<span class="fr">FR-41</span>, <span class="fr">FR-48</span>)</h2>
+<figure class="diagram"><pre class="mermaid">stateDiagram-v2
+  [*] --&gt; Planned: weir plan (dry run, FR-37)
+  Planned --&gt; Open: weir propose → upsert weir/proposal
+  Open --&gt; Open: weekly run updates by finding ID (FR-41)
+  Open --&gt; Closed: reviewers close → findings snoozed (configurable)
+  Open --&gt; Merged: reviewers merge
+  Merged --&gt; Verified: weir verify comments realised saving (FR-38)
+  Verified --&gt; Reverted: weir revert opens git-revert PR (FR-39)
+  Reverted --&gt; [*]
+  Verified --&gt; [*]</pre></figure>
+<ul>
+<li><strong>PR body (<span class="fr">FR-36</span>):</strong> a summary table (findings, series removed, monthly saving), then for each finding: ID, action, evidence (sources checked, last seen), risk, saving, and blocked rules with the queries that block them. No label values.</li>
+<li><strong>Snoozing:</strong> a closed PR snoozes its findings for <code>snooze: 30d</code>, so the same proposals don&#39;t keep reappearing. Writing <code>/weir ignore WEIR-xxxx</code> in the PR adds that item to the protected list. This command needs care and is planned for v0.2.</li>
+<li><strong>Ratchet (<span class="fr">FR-48</span>):</strong> <code>weir check --budget 5%</code> in the CI of the dashboard and config repos exits non-zero when <em>new</em> waste goes over the budget compared with the last baseline in state.</li>
+</ul>
+<h2 id="9-deployment-summary-full-detail-in-deployment-plan-md"><span class="h-num">9</span>Deployment (summary; full detail in <a href="./deployment-plan.md">deployment-plan.md</a>)</h2>
+<ul>
+<li><strong>Default:</strong> a Helm-installed hourly CronJob running <code>weir run</code> in the cluster that can see the backends and Grafana. Read-only RBAC, egress-only NetworkPolicy, SQLite state on a PVC.</li>
+<li><strong>Other topologies:</strong><ul>
+<li>one central Weir next to Mimir or Thanos;</li>
+<li>one Weir per cluster, each with every Grafana as a source;</li>
+<li>a GitHub Action or GitLab job, which usually needs self-hosted runners;</li>
+<li>Docker or systemd;</li>
+<li>a laptop, for evaluation.</li>
+</ul>
+</li>
+<li><strong>Git access:</strong> a GitHub App or GitLab project token scoped to one config repo. Not <code>GITHUB_TOKEN</code>, because PRs it opens don&#39;t trigger CI.</li>
+<li><strong>Query log:</strong> read from your log backend, or use <code>weir-querylog-agent</code>, or prom-analytics-proxy.</li>
+<li><strong>Adoption path:</strong> <code>report</code> → <code>plan</code> → <code>propose</code> at 5% of series → 20% → CI ratchet.</li>
+</ul>
+<h2 id="10-interfaces"><span class="h-num">10</span>Interfaces</h2>
+<p><strong>CLI</strong></p>
+<div class="code-wrap"><pre><code>weir init      [--collector-config f] [--prometheus-config f]   # managed-file placeholders + wiring check
+weir run                                                         # scheduled entry point
+weir inventory | analyze [-o table|md|json] | plan | propose
+weir verify &lt;pr&gt; | revert &lt;pr&gt; | check --budget &lt;pct&gt;
+weir explain &lt;finding-id&gt;                                        # full evidence for one finding</code></pre></div>
+<p><strong>Config (<code>weir.yaml</code>, <span class="fr">FR-44</span>)</strong></p>
+<div class="code-wrap"><span class="code-lang">yaml</span><pre><code>version: 1
+mode: report                     # report | plan | propose
+window: 30d
+minAge: 14d
+schedule: { collect: 1h, snapshot: 24h, propose: "Mon 06:00", verify: 24h }
+sources:
+  - { type: prometheus, url: http://mimir/prometheus, auth: { bearerTokenFile: /var/run/secrets/token }, required: true }
+  - { type: grafana, url: https://grafana.internal, auth: { tokenEnv: GRAFANA_TOKEN }, required: true }
+  - { type: promoperator, required: true }
+  - { type: rulefiles, paths: ["rules/**/*.yaml"] }
+  - { type: slo, kinds: [sloth, pyrra, openslo] }
+  - { type: querylog-loki, url: http://loki:3100, selector: '{container="prometheus"} |= "query"' }
+  - { type: collector, repoPaths: ["otel/agent.yaml", "otel/gateway.yaml"] }
+  - { type: manual, file: weir-refs.yaml }
+pricing: { currency: USD, perSeriesMonth: 0.002, perGB: 0.50 }
+protected:
+  - { name: "^up$" }
+  - { namespace: payments }
+limits: { maxSeriesPercentPerPR: 20 }
+owners: { labels: [team, namespace] }
+output:
+  emitter: otelcol               # otelcol | promrelabel | servicemonitor
+  repo: { provider: github, name: org/observability-config, base: main, dir: weir/ }
+evidence: { showLabelValues: false }
+selfMetrics: { otlpEndpoint: http://otel-gateway:4318 }
+state: { type: sqlite, path: /var/lib/weir/state.db }</code></pre></div>
+<p><strong>Outputs (<span class="fr">FR-45</span>, <span class="fr">FR-46</span>):</strong> terminal table, Markdown (PR body and report), JSON (versioned schema). Self-metrics: <code>weir_findings</code>, <code>weir_savings_proposed_monthly</code>, <code>weir_savings_realised_monthly</code>, <code>weir_rules_blocked_total</code>, <code>weir_source_errors_total</code>, <code>weir_last_success_timestamp_seconds</code>.</p>
+<h2 id="11-quality-and-testing"><span class="h-num">11</span>Quality and testing</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>Layer</th>
+<th>What</th>
+</tr>
+</thead><tbody><tr>
+<td>Unit</td>
+<td>PromQL usage extraction and invariance analysis with tables of query → expected labels and verdict; naming round trips; scoring and cost</td>
+</tr>
+<tr>
+<td>Golden</td>
+<td>kubernetes-mixin and node-mixin dashboards, alerts and rules → snapshot of findings and generated config</td>
+</tr>
+<tr>
+<td>Fuzz</td>
+<td>PromQL extraction on real-world dashboard corpora (no panics, falls back to &quot;assume used&quot;)</td>
+</tr>
+<tr>
+<td>Prototype</td>
+<td><code>test/prototype/aggregation/</code>: two pods emitting <code>http.server.request.duration</code>. Proves case 1 and finds where case 2 breaks (§6.4)</td>
+</tr>
+<tr>
+<td>E2E (kind)</td>
+<td>kube-prometheus-stack, Grafana with the mixins, otel-collector (agent + gateway), Gitea, and the Weir chart. Asserts: a PR opens; after merge every dashboard and alert query returns <strong>the same results</strong>; <code>verify</code> reports a saving &gt; 0; <code>revert</code> restores the series</td>
+</tr>
+<tr>
+<td>Compatibility</td>
+<td>Last 3 Prometheus minors, current Mimir, VictoriaMetrics, Thanos; Grafana 10/11/12; collector-contrib latest and latest−2</td>
+</tr>
+<tr>
+<td>Chart</td>
+<td><code>helm lint</code>, <code>ct install</code> on kind, schema validation, a check that rendered Roles contain no write verbs</td>
+</tr>
+</tbody></table></div>
+<h2 id="12-roadmap"><span class="h-num">12</span>Roadmap</h2>
+<h3 id="12-1-mvp-milestones-1-2-people-about-14-weeks">12.1 MVP milestones (1–2 people, about 14 weeks)</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>Phase</th>
+<th>Weeks</th>
+<th>Scope</th>
+<th>FRs</th>
+</tr>
+</thead><tbody><tr>
+<td>0. Foundations</td>
+<td>1–2</td>
+<td>Name check; repo, governance, CI, goreleaser, cosign; data model and interfaces; config with secret references; state store. <strong>Aggregation prototype</strong>. <strong>PromQL extraction spike</strong> against the mixins</td>
+<td><span class="fr">FR-10</span>, <span class="fr">FR-44</span></td>
+</tr>
+<tr>
+<td>1. Collection</td>
+<td>3–6</td>
+<td>Prometheus-compatible inventory; Grafana and Perses; rule files, PrometheusRule, Grafana alerts; SLOs; query-log sources; manual and exec; collector discovery; naming layer; rolling window</td>
+<td><span class="fr">FR-1</span>–<span class="fr">FR-7</span>, <span class="fr">FR-50</span>, <span class="fr">FR-51</span></td>
+</tr>
+<tr>
+<td>2. Analysis</td>
+<td>6–8</td>
+<td>Classify, score, cost, rank, evidence, owners; table, Markdown and JSON reports; <code>weir run</code> in <code>report</code> mode; Helm chart v0</td>
+<td><span class="fr">FR-11</span>–<span class="fr">FR-16</span>, <span class="fr">FR-45</span>, <span class="fr">FR-47</span></td>
+</tr>
+<tr>
+<td><strong>v0.0.1</strong></td>
+<td>8</td>
+<td><strong>Report only</strong>, installable by Helm, for 2–3 adopter teams</td>
+<td></td>
+</tr>
+<tr>
+<td>3. Recommend, guard, emit</td>
+<td>8–11</td>
+<td>Actions and placement; all guardrails, including invariance; otelcol, relabel and ServiceMonitor emitters; comments on each rule; <code>weir plan</code>; querylog agent</td>
+<td><span class="fr">FR-19</span>–<span class="fr">FR-22</span>, <span class="fr">FR-26</span>–<span class="fr">FR-31</span>, <span class="fr">FR-37</span>, <span class="fr">FR-52</span></td>
+</tr>
+<tr>
+<td>4. Delivery</td>
+<td>11–14</td>
+<td>GitHub and GitLab PR upsert; <code>verify</code>, <code>revert</code>, <code>check</code>; GitHub Action and GitLab template; self-metrics and shipped alerts; e2e green</td>
+<td><span class="fr">FR-35</span>, <span class="fr">FR-36</span>, <span class="fr">FR-38</span>–<span class="fr">FR-41</span>, <span class="fr">FR-46</span>, <span class="fr">FR-48</span></td>
+</tr>
+<tr>
+<td><strong>v0.1.0</strong></td>
+<td>14</td>
+<td>MVP: metrics end to end. Registry listing, demo at a SIG meeting</td>
+<td></td>
+</tr>
+</tbody></table></div>
+<h3 id="12-2-later">12.2 Later</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>Release</th>
+<th>Scope</th>
+</tr>
+</thead><tbody><tr>
+<td>v0.2: logs</td>
+<td>Loki stream and LogQL usage (<span class="fr">FR-8</span>); Drain template mining (<span class="fr">FR-17</span>); log actions: <code>filter</code> drop, <code>probabilistic_sampler</code>, <code>count</code> connector (<span class="fr">FR-24</span>); Telemetry Policy emitter (<span class="fr">FR-23</span>); keep a sample in object storage (<span class="fr">FR-32</span>); always keep errors and warnings (<span class="fr">FR-33</span>); risk from past incidents (<span class="fr">FR-34</span>); vmagent emitter; s3 state; following recording-rule chains; <code>/weir ignore</code></td>
+</tr>
+<tr>
+<td>v0.3: traces and delivery</td>
+<td>Tempo/Jaeger TraceQL usage (<span class="fr">FR-9</span>, <span class="fr">FR-18</span>); <code>tail_sampling</code> that always keeps errors and slow requests (<span class="fr">FR-25</span>); OpAMP delivery after merge (<span class="fr">FR-42</span>); operator with CRD (<span class="fr">FR-43</span>); read-only web page (<span class="fr">FR-49</span>); case 2 aggregation, if proven or contributed upstream</td>
+</tr>
+</tbody></table></div>
+<h3 id="12-3-proposed-new-requirements">12.3 Proposed new requirements</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>ID</th>
+<th>Requirement</th>
+<th>Release</th>
+</tr>
+</thead><tbody><tr>
+<td><span class="fr">FR-50</span></td>
+<td>Read collector config from the config repo to find tiers, exporters, wiring and the collector build</td>
+<td>MVP</td>
+</tr>
+<tr>
+<td><span class="fr">FR-51</span></td>
+<td>Map backend metric and label names to names inside the collector. Ambiguous mappings are left out of PRs</td>
+<td>MVP</td>
+</tr>
+<tr>
+<td><span class="fr">FR-52</span></td>
+<td>Choose where each rule goes by tier and action. Unsupported placements become report-only with a reason</td>
+<td>MVP</td>
+</tr>
+<tr>
+<td><span class="fr">FR-53</span></td>
+<td>Fail closed: if a required source fails, the open PR is not changed</td>
+<td>MVP</td>
+</tr>
+<tr>
+<td><span class="fr">FR-54</span></td>
+<td>Evidence never contains label values unless explicitly enabled</td>
+<td>MVP</td>
+</tr>
+</tbody></table></div>
+<h2 id="13-upstream-engagement"><span class="h-num">13</span>Upstream engagement</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>Area</th>
+<th>Project</th>
+<th>When</th>
+<th>Need</th>
+</tr>
+</thead><tbody><tr>
+<td>Telemetry Policy format</td>
+<td>OTel spec / OTEP</td>
+<td>From week 2</td>
+<td>Strategic: shape fields for finding IDs, evidence, protected sets</td>
+</tr>
+<tr>
+<td>Cross-instance aggregation (case 2)</td>
+<td>collector-contrib</td>
+<td>After the prototype, <strong>only if it finds a gap</strong></td>
+<td>The one possible hard dependency. Workaround: report-only</td>
+</tr>
+<tr>
+<td>Per-condition filter counters</td>
+<td>collector-contrib</td>
+<td>Weeks 8–14</td>
+<td>Nice to have: verify each finding at the collector</td>
+</tr>
+<tr>
+<td>Reverse name translation</td>
+<td>prometheus/otlptranslator</td>
+<td>Weeks 8–14</td>
+<td>Nice to have: write inside Weir first, then offer upstream</td>
+</tr>
+<tr>
+<td>User identity in the query log</td>
+<td>Prometheus</td>
+<td>v0.2</td>
+<td>Nice to have: improves <span class="fr">FR-12</span></td>
+</tr>
+<tr>
+<td>Registry listing</td>
+<td>opentelemetry.io</td>
+<td>v0.1</td>
+<td>Easy win</td>
+</tr>
+</tbody></table></div>
+<p>How to work with upstream: build the workaround first, issue before PR (with a reproduction from the kind e2e setup), turn upstream features on only for collector versions that have them, sign the CNCF CLA early. <strong>Long-term home: CNCF Sandbox as its own project, not part of the OTel org.</strong></p>
+<h2 id="14-risks"><span class="h-num">14</span>Risks</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>Risk</th>
+<th>Impact</th>
+<th>Mitigation</th>
+</tr>
+</thead><tbody><tr>
+<td>False &quot;unused&quot; from a missing source</td>
+<td>Breaks a dashboard and destroys trust</td>
+<td>Fail closed; coverage shown in evidence; <code>report</code> mode first; too-new guard; protected list; size cap</td>
+</tr>
+<tr>
+<td>PromQL edge cases (dynamic names, variables, <code>without</code>)</td>
+<td>Wrong label usage</td>
+<td>When unsure, assume used; fuzzing; mixin golden tests</td>
+</tr>
+<tr>
+<td>Cross-instance aggregation not correct in OTel</td>
+<td>Biggest savings unavailable</td>
+<td>Gated as report-only; prototype; possible upstream contribution; vmagent and Prometheus alternatives</td>
+</tr>
+<tr>
+<td>Name-mapping mismatch</td>
+<td>Rules match nothing, or the wrong metric</td>
+<td>Exporter-aware translator; ambiguous mappings excluded; collector-side verification</td>
+</tr>
+<tr>
+<td>Weak unique-user data</td>
+<td>Score less discriminating</td>
+<td>Ratio 1 with disclosure; proxy and Loki sources; upstream query-log fields</td>
+</tr>
+<tr>
+<td>Load on large backends</td>
+<td>Weir becomes a noisy neighbour</td>
+<td>Cardinality APIs only, concurrency limits, timeouts, spread-out polling</td>
+</tr>
+<tr>
+<td>Telemetry Policy spec changes</td>
+<td>Rework</td>
+<td>Emitter interface; not on the MVP critical path</td>
+</tr>
+<tr>
+<td>Label values leaking into PRs</td>
+<td>Privacy incident</td>
+<td>No label values by default (<span class="fr">FR-54</span>)</td>
+</tr>
+<tr>
+<td>Single maintainer</td>
+<td>Project stalls</td>
+<td>Clear interfaces for contributors; 2–3 adopter teams; plug-in guide; good-first-issues</td>
+</tr>
+</tbody></table></div>
+<h2 id="15-open-questions"><span class="h-num">15</span>Open questions</h2>
+<ul>
+<li class="task"><span class="box" aria-hidden="true"></span>Project name: check GitHub, CNCF and trademark (&quot;Weir&quot; is the working name).</li>
+<li class="task"><span class="box" aria-hidden="true"></span>Build on prom-analytics-proxy and metrics-usage, or our own reader? <em>Proposed: own reader plus adapters (K9); talk to the maintainer.</em></li>
+<li class="task"><span class="box" aria-hidden="true"></span>Is Telemetry Policy stable for v0.2? <em>Proposed: emitter interface; decide at v0.1.</em></li>
+<li class="task"><span class="box" aria-hidden="true"></span>Usage window default: 30 days, with a warning below 90 days for monthly or quarterly jobs?</li>
+<li class="task"><span class="box" aria-hidden="true"></span>Should a recording rule whose output nobody uses still protect its inputs? <em>Proposed: yes for MVP (<span class="fr">FR-27</span>), transitive analysis in v0.2.</em></li>
+<li class="task"><span class="box" aria-hidden="true"></span><code>weir-querylog-agent</code>: separate image or a subcommand?</li>
+<li class="task"><span class="box" aria-hidden="true"></span>Should <code>report</code> mode publish to a GitHub issue by default?</li>
+<li class="task"><span class="box" aria-hidden="true"></span>Multi-tenant Mimir: one Weir per tenant, or one Weir with a PR per tenant?</li>
+<li class="task"><span class="box" aria-hidden="true"></span>First 2–3 adopter teams.</li>
+</ul>
+<h2 id="16-next-steps-week-1"><span class="h-num">16</span>Next steps (week 1)</h2>
+<ol>
+<li>Name check; register the GitHub org; <code>go mod init</code>; LICENSE, DCO, CODE_OF_CONDUCT, SECURITY.md; CI with lint and tests.</li>
+<li>Write <code>pkg/model</code> and the interfaces in §4.5. Open a design-discussion issue for comments.</li>
+<li>Spike: <code>internal/promql</code> usage extraction against the kubernetes-mixin dashboards and alerts.</li>
+<li>Prototype: <code>test/prototype/aggregation/</code> on kind for case 1 and case 2.</li>
+<li>Contact adopter teams and the prom-analytics-proxy / metrics-usage maintainer; join the Collector SIG and the Telemetry Policy discussions.</li>
+</ol>
+
+    <p class="colophon">Generated from docs/plan.md. Diagrams render with Mermaid and need a network connection.</p>
+  </main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+<script>
+(function () {
+  var css = getComputedStyle(document.documentElement);
+  var v = function (n) { return css.getPropertyValue(n).trim(); };
+  if (window.mermaid) {
+    try {
+      mermaid.initialize({
+        startOnLoad: false,
+        securityLevel: "strict",
+        theme: "base",
+        fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif",
+        themeVariables: {
+          background: v("--surface"),
+          primaryColor: v("--accent-soft"),
+          primaryTextColor: v("--ink"),
+          primaryBorderColor: v("--accent"),
+          secondaryColor: v("--chip-bg"),
+          tertiaryColor: v("--bg"),
+          lineColor: v("--muted"),
+          textColor: v("--ink"),
+          clusterBkg: v("--bg"),
+          clusterBorder: v("--line"),
+          edgeLabelBackground: v("--surface"),
+          actorBkg: v("--accent-soft"),
+          actorBorder: v("--accent"),
+          actorTextColor: v("--ink"),
+          signalColor: v("--ink"),
+          signalTextColor: v("--ink"),
+          labelBoxBkgColor: v("--chip-bg"),
+          labelTextColor: v("--ink"),
+          noteBkgColor: v("--chip-bg"),
+          noteTextColor: v("--ink"),
+          fontSize: "14px"
+        },
+        flowchart: { htmlLabels: true, curve: "basis" },
+        sequence: { useMaxWidth: true }
+      });
+      mermaid.run({ querySelector: "pre.mermaid" });
+    } catch (e) { console.error(e); }
+  }
+
+  // Highlight the current section in the index.
+  var links = Array.prototype.slice.call(document.querySelectorAll(".toc a"));
+  var map = {};
+  links.forEach(function (a) { map[a.getAttribute("href").slice(1)] = a; });
+  if ("IntersectionObserver" in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (e.isIntersecting && map[e.target.id]) {
+          links.forEach(function (l) { l.classList.remove("active"); });
+          map[e.target.id].classList.add("active");
+        }
+      });
+    }, { rootMargin: "0px 0px -70% 0px" });
+    document.querySelectorAll(".content h2[id]").forEach(function (h) { io.observe(h); });
+  }
+})();
+</script>
+</body>
+</html>

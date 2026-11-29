@@ -1,0 +1,22 @@
+{
+  // GitHub Codespaces / VS Code dev container for Weir.
+  // Docker-in-Docker so `make e2e` can start Prometheus and the Collector, and
+  // bind-mount files from /tmp into them (docker-outside-of-docker cannot).
+  "name": "weir",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
+  "features": {
+    "ghcr.io/devcontainers/features/go:1": { "version": "1.26" },
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {},
+    "ghcr.io/devcontainers/features/kubectl-helm-minikube:1": { "minikube": "none" }
+  },
+  "hostRequirements": { "cpus": 4, "memory": "8gb" },
+  "postCreateCommand": "go mod download && make build",
+  "forwardPorts": [19091, 18890],
+  "portsAttributes": {
+    "19091": { "label": "Prometheus (e2e)" },
+    "18890": { "label": "Collector output (e2e)" }
+  },
+  "customizations": {
+    "vscode": { "extensions": ["golang.go"] }
+  }
+}

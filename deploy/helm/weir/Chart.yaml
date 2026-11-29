@@ -1,0 +1,10 @@
+apiVersion: v2
+name: weir
+description: Finds unused telemetry and proposes reviewed pull requests to stop collecting it
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+license: Apache-2.0
+keywords: [opentelemetry, prometheus, cost, observability, telemetry]
+home: https://github.com/prasanthviswanadham/weir
+sources: [https://github.com/prasanthviswanadham/weir]

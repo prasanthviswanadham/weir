@@ -1,0 +1,21 @@
+kind: Dashboard
+metadata: { name: node, project: infra }
+spec:
+  display: { name: Node overview }
+  variables:
+    - kind: ListVariable
+      spec:
+        name: instance
+        plugin:
+          kind: PrometheusLabelValuesVariable
+          spec: { labelName: instance, matchers: ['node_uname_info{job="node"}'] }
+  panels:
+    cpu:
+      kind: Panel
+      spec:
+        queries:
+          - kind: TimeSeriesQuery
+            spec:
+              plugin:
+                kind: PrometheusTimeSeriesQuery
+                spec: { query: 'sum by (mode) (rate(node_cpu_seconds_total{instance="$instance"}[5m]))' }

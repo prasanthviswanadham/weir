@@ -1,0 +1,16 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: payments
+  namespace: payments
+spec:
+  groups:
+    - name: payments
+      rules:
+        - alert: PaymentErrorsHigh
+          expr: increase(payment_errors_total[10m]) > 0
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: unrelated }
+data: { a: b }

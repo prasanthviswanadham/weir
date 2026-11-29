@@ -1,0 +1,34 @@
+version: "prometheus/v1"
+service: "checkout"
+slos:
+  - name: "requests-availability"
+    objective: 99.9
+    sli:
+      events:
+        error_query: sum(rate(http_requests_total{job="checkout",code=~"5.."}[{{.window}}]))
+        total_query: sum(rate(http_requests_total{job="checkout"}[{{.window}}]))
+---
+apiVersion: pyrra.dev/v1alpha1
+kind: ServiceLevelObjective
+metadata: { name: api-latency, namespace: monitoring }
+spec:
+  target: "99"
+  window: 4w
+  indicator:
+    latency:
+      success: { metric: 'http_request_duration_seconds_bucket{job="api",le="0.5"}' }
+      total: { metric: 'http_request_duration_seconds_count{job="api"}' }
+      grouping: [route]
+---
+apiVersion: openslo/v1
+kind: SLO
+metadata: { name: queue-lag }
+spec:
+  indicator:
+    metadata: { name: queue-lag-sli }
+    spec:
+      thresholdMetric:
+        metricSource:
+          type: Prometheus
+          spec:
+            query: max(kafka_consumergroup_lag{group="orders"})

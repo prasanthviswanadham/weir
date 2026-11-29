@@ -1,0 +1,5 @@
+{"httpRequest":{"clientIP":"10.0.0.1","method":"GET","path":"/api/v1/query_range"},"params":{"end":"2026-11-27T10:00:00.000Z","query":"sum by (route) (rate(http_requests_total[5m]))","start":"2026-11-27T09:00:00.000Z","step":15},"stats":{},"ts":"2026-11-27T10:00:01.000Z"}
+{"params":{"query":"up","start":"2026-11-27T10:00:00.000Z","end":"2026-11-27T10:00:00.000Z","step":0},"ruleGroup":{"file":"/etc/rules.yaml","name":"g"},"ts":"2026-11-27T10:00:02.000Z"}
+not json
+{"httpRequest":{"headers":{"X-Grafana-User":["alice"]}},"params":{"query":"node_load1"},"ts":"2026-11-27T10:00:03.000Z"}
+{"params":{"query":"old_metric"},"ts":"2025-01-01T00:00:00.000Z"}

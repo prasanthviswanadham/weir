@@ -1,0 +1,21 @@
+version: "2"
+run:
+  timeout: 5m
+linters:
+  enable:
+    - errcheck
+    - govet
+    - ineffassign
+    - staticcheck
+    - unused
+    - misspell
+    - gosec
+    - bodyclose
+  settings:
+    gosec:
+      excludes:
+        - G304 # reading files from configured paths is the point of the tool
+formatters:
+  enable:
+    - gofmt
+    - goimports

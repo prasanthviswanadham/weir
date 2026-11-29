@@ -1,0 +1,103 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "weir.fullname" . }}
+  labels:
+    {{- include "weir.labels" . | nindent 4 }}
+spec:
+  schedule: {{ .Values.schedule | quote }}
+  timeZone: {{ .Values.timeZone | quote }}
+  concurrencyPolicy: Forbid
+  suspend: {{ .Values.suspend }}
+  successfulJobsHistoryLimit: {{ .Values.successfulJobsHistoryLimit }}
+  failedJobsHistoryLimit: {{ .Values.failedJobsHistoryLimit }}
+  jobTemplate:
+    spec:
+      backoffLimit: {{ .Values.backoffLimit }}
+      activeDeadlineSeconds: {{ .Values.activeDeadlineSeconds }}
+      template:
+        metadata:
+          labels:
+            {{- include "weir.selectorLabels" . | nindent 12 }}
+            {{- with .Values.podLabels }}{{ toYaml . | nindent 12 }}{{ end }}
+          annotations:
+            checksum/config: {{ toYaml .Values.config | sha256sum }}
+            {{- with .Values.podAnnotations }}{{ toYaml . | nindent 12 }}{{ end }}
+        spec:
+          serviceAccountName: {{ include "weir.serviceAccountName" . }}
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            fsGroup: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: weir
+              image: {{ include "weir.image" . }}
+              imagePullPolicy: {{ .Values.image.pullPolicy }}
+              args: ["run", "--config", "/etc/weir/weir.yaml", "--log-format", "json"]
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              {{- with .Values.extraEnv }}
+              env:
+                {{- toYaml . | nindent 16 }}
+              {{- end }}
+              {{- $envFrom := list }}
+              {{- range .Values.existingSecrets }}{{ if .envFrom }}{{ $envFrom = append $envFrom .name }}{{ end }}{{ end }}
+              {{- if $envFrom }}
+              envFrom:
+                {{- range $envFrom }}
+                - secretRef:
+                    name: {{ . }}
+                {{- end }}
+              {{- end }}
+              resources:
+                {{- toYaml .Values.resources | nindent 16 }}
+              volumeMounts:
+                - name: config
+                  mountPath: /etc/weir
+                  readOnly: true
+                - name: state
+                  mountPath: /var/lib/weir
+                - name: tmp
+                  mountPath: /tmp
+                {{- range .Values.existingSecrets }}
+                - name: secret-{{ .name }}
+                  mountPath: /var/run/secrets/weir/{{ .name }}
+                  readOnly: true
+                {{- end }}
+          volumes:
+            - name: config
+              configMap:
+                name: {{ include "weir.fullname" . }}
+            - name: state
+              {{- if .Values.state.persistence }}
+              persistentVolumeClaim:
+                claimName: {{ default (include "weir.fullname" .) .Values.state.existingClaim }}
+              {{- else }}
+              emptyDir: {}
+              {{- end }}
+            - name: tmp
+              emptyDir: {}
+            {{- range .Values.existingSecrets }}
+            - name: secret-{{ .name }}
+              secret:
+                secretName: {{ .name }}
+            {{- end }}
+          {{- with .Values.nodeSelector }}
+          nodeSelector:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.tolerations }}
+          tolerations:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.affinity }}
+          affinity:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}

@@ -1,0 +1,123 @@
+# Example weir.yaml. Every credential is a reference (env var or file),
+# never an inline value: `weir config validate` rejects inline secrets.
+version: 1
+
+# report: analyse and report only. plan: also render the rule diff.
+# propose: also open or update the pull request.
+mode: report
+
+# Rolling usage window (FR-7). Use 90d if monthly or quarterly jobs query telemetry.
+window: 30d
+# Items first seen less than this ago are too new to judge (FR-29).
+minAge: 14d
+
+schedule:
+  collect: 1h          # read query logs
+  snapshot: 24h        # read dashboards, rules, SLOs
+  propose: "Mon 06:00" # weekly proposal
+  verify: 24h          # measure merged PRs
+  timezone: UTC
+
+sources:
+  # Inventory: names, labels, series counts. Required: a failure blocks proposals.
+  - type: prometheus
+    url: http://mimir-query-frontend.monitoring:8080/prometheus
+    flavor: mimir
+    auth:
+      headers: { X-Scope-OrgID: prod }
+      bearerTokenFile: /var/run/secrets/weir/weir-backend/token
+    required: true
+
+  # Dashboards and Grafana-managed alerts.
+  - type: grafana
+    url: https://grafana.example.internal
+    auth: { tokenEnv: GRAFANA_TOKEN }
+    required: true
+
+  # PrometheusRule CRDs from the cluster (in-cluster credentials).
+  - type: promoperator
+    required: true
+
+  # Rule files kept in git.
+  - type: rulefiles
+    paths: ["rules/**/*.yaml"]
+
+  # Sloth / Pyrra / OpenSLO definitions.
+  - type: slo
+    paths: ["slos/**/*.yaml"]
+
+  # Ad-hoc queries (Explore, scripts, notebooks) from the Prometheus query log.
+  # Turn it on in Prometheus with `query_log_file`, then pick ONE way to read it:
+  #
+  # a) from the log backend that already collects Prometheus logs
+  #    (use with query_log_file: /dev/stdout)
+  - type: querylog-loki
+    url: http://loki-gateway.monitoring
+    selector: '{namespace="monitoring", container="prometheus"} |= "params"'
+  #
+  # b) from the file itself, when Weir can read it (VM, shared volume)
+  # - type: querylog
+  #   path: /var/log/prometheus/query.log
+  #
+  # c) from anything else (Elasticsearch, CloudWatch, a proxy) with a script
+  # - type: exec
+  #   name: querylog-es
+  #   command: ["./scripts/es-queries.sh"]
+  #   incremental: true
+  #
+  # Or leave it out: Weir still works, but cannot see ad-hoc use.
+
+  # Collector configs in the output repo (FR-50).
+  - type: collector
+    files:
+      - { path: otel/agent.yaml, tier: agent }
+      - { path: otel/gateway-values.yaml, tier: gateway }
+
+  # Things Weir cannot see: notebooks, scripts, monthly reports.
+  - type: manual
+    references:
+      - metric: billing_events_total
+        description: finance month-end export
+        protect: true
+
+pricing:
+  currency: USD
+  perSeriesMonth: 0.002   # your backend's price per active series per month
+  # perGB: 0.50           # or per GB ingested
+
+protected:
+  - name: "up|scrape_.*"
+    reason: scrape health
+  - namespace: payments
+    reason: PCI scope, owned by the payments team
+
+limits:
+  maxSeriesPercentPerPR: 20
+
+owners:
+  labels: [team, namespace, service, job]
+
+output:
+  emitter: otelcol        # otelcol | promrelabel | servicemonitor
+  dir: weir               # managed files live here in the repo
+  repo:
+    provider: github
+    name: acme/observability-config
+    base: main
+    branch: weir/proposal
+    labels: [weir, observability-cost]
+    auth:
+      # GitHub App (recommended): PRs from GITHUB_TOKEN do not trigger CI.
+      appID: "123456"
+      privateKeyFile: /var/run/secrets/weir/weir-git-app/private-key.pem
+
+evidence:
+  showLabelValues: false
+  showAdhocQueries: false
+
+selfMetrics:
+  otlpEndpoint: http://otel-gateway.monitoring:4318
+
+state:
+  type: file
+  path: /var/lib/weir/state.json

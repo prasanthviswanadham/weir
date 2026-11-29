@@ -1,0 +1,38 @@
+name: Weir
+description: Find unused telemetry and open a reviewed pull request that stops collecting it
+author: Weir contributors
+branding:
+  icon: filter
+  color: blue
+inputs:
+  command:
+    description: "weir command and flags, e.g. 'run --task propose --task verify' or 'check --budget 5%'"
+    required: false
+    default: run
+  config:
+    description: Path to weir.yaml
+    required: false
+    default: weir.yaml
+  version:
+    description: Weir image tag
+    required: false
+    default: "0.1.0"
+runs:
+  using: composite
+  steps:
+    - name: Run weir
+      shell: bash
+      env:
+        WEIR_CONFIG: ${{ inputs.config }}
+      run: |
+        set -euo pipefail
+        # Pass through WEIR_*, GIT_TOKEN and any *_TOKEN variables the workflow set.
+        envs=()
+        while IFS='=' read -r k _; do
+          case "$k" in WEIR_*|GIT_TOKEN|*_TOKEN|*_PASSWORD|*_KEY) envs+=(-e "$k");; esac
+        done < <(env)
+        docker run --rm \
+          -v "$GITHUB_WORKSPACE:/work" -w /work \
+          "${envs[@]}" \
+          "ghcr.io/prasanthviswanadham/weir:${{ inputs.version }}" \
+          ${{ inputs.command }} --config "/work/${{ inputs.config }}"

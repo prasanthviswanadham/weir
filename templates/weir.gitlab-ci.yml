@@ -1,0 +1,15 @@
+# Include with:
+#   include:
+#     - remote: https://raw.githubusercontent.com/prasanthviswanadham/weir/v0.1.0/templates/weir.gitlab-ci.yml
+# then extend .weir, setting WEIR_ARGS.
+.weir:
+  image:
+    name: ghcr.io/prasanthviswanadham/weir:0.1.0
+    entrypoint: [""]
+  variables:
+    WEIR_CONFIG: weir.yaml
+    WEIR_ARGS: run
+  # One run at a time: the gitBranch state store has no cross-run lock.
+  resource_group: weir
+  script:
+    - weir $WEIR_ARGS --config "$WEIR_CONFIG"
