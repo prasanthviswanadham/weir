@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -311,7 +312,17 @@ func (s *Source) dashboard(d map[string]any, id, link string, b *source.Batch, l
 	opts := promql.Options{VarNameRegex: map[string]string{}}
 	varRef := ref
 	varRef.Kind = model.KindVariable
-	for _, v := range common.Slice(common.Map(d, "templating"), "list") {
+	vars := common.Slice(common.Map(d, "templating"), "list")
+	for _, v := range vars {
+		// Custom and constant variables list their values, so a query that
+		// uses one where a metric name goes can only read those names.
+		if vm, ok := v.(map[string]any); ok {
+			if re, ok := fixedVarNameRegex(vm); ok {
+				opts.VarNameRegex[common.Str(vm, "name")] = re
+			}
+		}
+	}
+	for _, v := range vars {
 		vm, ok := v.(map[string]any)
 		if !ok || common.Str(vm, "type") != "query" {
 			continue
@@ -392,6 +403,57 @@ func (s *Source) skipDatasource(ds any) bool {
 		return x == "-- Grafana --" || x == "__expr__"
 	}
 	return false
+}
+
+var metricNameRe = regexp.MustCompile(`^[a-zA-Z_:][a-zA-Z0-9_:]*$`)
+
+// matchNothing is a name regex no metric can match.
+const matchNothing = `[^\x00-\x{10FFFF}]`
+
+// fixedVarNameRegex returns the metric names a custom or constant
+// variable can stand for. Values that are not metric names (numbers,
+// flags like the Tempo dashboards' 1/-1 switches) match nothing.
+func fixedVarNameRegex(vm map[string]any) (string, bool) {
+	var vals []string
+	switch common.Str(vm, "type") {
+	case "custom":
+		for _, o := range common.Slice(vm, "options") {
+			if om, ok := o.(map[string]any); ok {
+				if v := fmt.Sprint(om["value"]); v != "$__all" {
+					vals = append(vals, v)
+				}
+			}
+		}
+		if len(vals) == 0 {
+			for _, part := range strings.Split(variableQueryString(vm["query"]), ",") {
+				// "text : value" or "value".
+				if i := strings.LastIndex(part, " : "); i >= 0 {
+					part = part[i+3:]
+				}
+				if part = strings.TrimSpace(part); part != "" {
+					vals = append(vals, part)
+				}
+			}
+		}
+	case "constant":
+		vals = []string{strings.TrimSpace(variableQueryString(vm["query"]))}
+	default:
+		return "", false
+	}
+	if len(vals) == 0 {
+		return "", false
+	}
+	var names []string
+	for _, v := range vals {
+		if metricNameRe.MatchString(v) {
+			names = append(names, regexp.QuoteMeta(v))
+		}
+	}
+	if len(names) == 0 {
+		return matchNothing, true
+	}
+	sort.Strings(names)
+	return strings.Join(names, "|"), true
 }
 
 func variableQueryString(q any) string {

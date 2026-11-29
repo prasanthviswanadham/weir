@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"testing"
 
 	"github.com/prasanthviswanadham/weir/pkg/model"
@@ -151,5 +152,41 @@ func TestDashboardPathNoMatch(t *testing.T) {
 	}
 	if _, err := src.Collect(context.Background(), source.Request{}); err == nil {
 		t.Fatal("want an error for a path that matches no files")
+	}
+}
+
+// Custom variables list their values: numeric switches like Tempo's
+// $latency_metrics are not metric names and must not match every metric.
+func TestCustomVariableNames(t *testing.T) {
+	dir, _ := filepath.Abs("testdata/customvars")
+	spec, _ := source.NewSpec("type: grafana\npaths: [\"*.json\"]\n")
+	src, err := New(spec, source.Env{BaseDir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := src.Collect(context.Background(), source.Request{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var patterns []string
+	for _, r := range b.References {
+		if r.NameRegex != "" {
+			patterns = append(patterns, r.NameRegex)
+		}
+	}
+	if len(patterns) != 2 {
+		t.Fatalf("name patterns = %q", patterns)
+	}
+	for _, p := range patterns {
+		re := regexp.MustCompile("^(?:" + p + ")$")
+		if re.MatchString("apiserver_request_duration_seconds_bucket") {
+			t.Errorf("pattern %q matches an unrelated metric", p)
+		}
+	}
+	if !regexp.MustCompile("^(?:" + patterns[1] + ")$").MatchString("up") && !regexp.MustCompile("^(?:" + patterns[0] + ")$").MatchString("up") {
+		t.Errorf("$family should match up: %q", patterns)
+	}
+	if refs := refsByMetric(b.References)["tempodb_blocklist_poll_duration_seconds_bucket"]; len(refs) != 1 {
+		t.Errorf("tempodb ref missing: %+v", refs)
 	}
 }

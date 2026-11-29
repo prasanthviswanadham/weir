@@ -1,0 +1,17 @@
+{
+  "uid": "tempo-op",
+  "title": "Tempo Operational",
+  "templating": {
+    "list": [
+      {"name": "latency_metrics", "type": "custom", "query": "native : -1,classic : 1",
+       "options": [{"text": "native", "value": "-1"}, {"text": "classic", "value": "1"}]},
+      {"name": "family", "type": "custom", "query": "up,process_cpu_seconds_total"}
+    ]
+  },
+  "panels": [
+    {"type": "timeseries", "title": "poll", "targets": [
+      {"expr": "histogram_quantile(.9, sum(rate(tempodb_blocklist_poll_duration_seconds_bucket{namespace=\"$namespace\"}[$__rate_interval])) by (le)) < ($latency_metrics * +Inf)"},
+      {"expr": "rate(${family}[5m])"}
+    ]}
+  ]
+}
