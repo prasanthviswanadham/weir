@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -143,38 +144,104 @@ func (s *Source) readFile(path string, b *source.Batch) error {
 			return err
 		}
 	}
+	rel, _ := filepath.Rel(s.baseDir, path)
+	if rel == "" || strings.HasPrefix(rel, "..") {
+		rel = path
+	}
 	for _, d := range docs {
-		dash := d
-		// grafana-operator GrafanaDashboard: spec.json (string) or spec.dashboard.
-		if common.Str(d, "kind") == "GrafanaDashboard" {
-			spec := common.Map(d, "spec")
-			if js := common.Str(spec, "json"); js != "" {
-				var inner map[string]any
-				if err := json.Unmarshal([]byte(js), &inner); err != nil {
-					return fmt.Errorf("spec.json: %w", err)
-				}
-				dash = inner
-			} else if m := common.Map(spec, "dashboard"); m != nil {
-				dash = m
-			} else {
-				b.Warn("%s: %s: GrafanaDashboard without inline json (url/configMapRef are not followed)", s.name, path)
-				continue
-			}
+		dashes, err := s.fileDashboards(d, rel, b)
+		if err != nil {
+			return err
 		}
-		// Export format wraps the dashboard: {"dashboard": {...}}.
-		if inner := common.Map(dash, "dashboard"); inner != nil && dash["panels"] == nil {
-			dash = inner
+		for _, fd := range dashes {
+			s.dashboard(fd.dash, fd.origin, "", b, nil)
 		}
-		if dash["panels"] == nil && dash["rows"] == nil && dash["templating"] == nil {
-			continue
-		}
-		rel, _ := filepath.Rel(s.baseDir, path)
-		if rel == "" || strings.HasPrefix(rel, "..") {
-			rel = path
-		}
-		s.dashboard(dash, rel, "", b, nil)
 	}
 	return nil
+}
+
+type fileDashboard struct {
+	dash   map[string]any
+	origin string
+}
+
+// fileDashboards finds the dashboards in one file document: a dashboard (or
+// its export wrapper), a grafana-operator GrafanaDashboard, a ConfigMap of
+// the kind the Grafana sidecar loads, or a `kubectl get -o yaml` List of those.
+func (s *Source) fileDashboards(d map[string]any, origin string, b *source.Batch) ([]fileDashboard, error) {
+	kind := common.Str(d, "kind")
+	switch {
+	case strings.HasSuffix(kind, "List"):
+		var out []fileDashboard
+		for _, it := range common.Slice(d, "items") {
+			if im, ok := it.(map[string]any); ok {
+				more, err := s.fileDashboards(im, origin, b)
+				if err != nil {
+					return nil, err
+				}
+				out = append(out, more...)
+			}
+		}
+		return out, nil
+	case kind == "ConfigMap":
+		ns, name := common.Meta(d)
+		data := common.Map(d, "data")
+		keys := make([]string, 0, len(data))
+		for k := range data {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		var out []fileDashboard
+		for _, k := range keys {
+			raw, ok := data[k].(string)
+			if !ok || !strings.HasPrefix(strings.TrimSpace(raw), "{") {
+				continue
+			}
+			var inner map[string]any
+			if err := json.Unmarshal([]byte(raw), &inner); err != nil {
+				b.Warn("%s: %s: ConfigMap %s/%s key %s: %v", s.name, origin, ns, name, k, err)
+				continue
+			}
+			if dash := asDashboard(inner); dash != nil {
+				out = append(out, fileDashboard{dash, ns + "/" + name + "/" + k})
+			}
+		}
+		return out, nil
+	case kind == "GrafanaDashboard":
+		// grafana-operator: spec.json (string) or spec.dashboard.
+		spec := common.Map(d, "spec")
+		var dash map[string]any
+		if js := common.Str(spec, "json"); js != "" {
+			if err := json.Unmarshal([]byte(js), &dash); err != nil {
+				return nil, fmt.Errorf("spec.json: %w", err)
+			}
+		} else if m := common.Map(spec, "dashboard"); m != nil {
+			dash = m
+		} else {
+			b.Warn("%s: %s: GrafanaDashboard without inline json (url/configMapRef are not followed)", s.name, origin)
+			return nil, nil
+		}
+		if dash = asDashboard(dash); dash != nil {
+			return []fileDashboard{{dash, origin}}, nil
+		}
+		return nil, nil
+	}
+	if dash := asDashboard(d); dash != nil {
+		return []fileDashboard{{dash, origin}}, nil
+	}
+	return nil, nil
+}
+
+// asDashboard unwraps the export format ({"dashboard": {...}}) and returns
+// nil for anything that is not a dashboard.
+func asDashboard(d map[string]any) map[string]any {
+	if inner := common.Map(d, "dashboard"); inner != nil && d["panels"] == nil {
+		d = inner
+	}
+	if d["panels"] == nil && d["rows"] == nil && d["templating"] == nil {
+		return nil
+	}
+	return d
 }
 
 type searchHit struct {

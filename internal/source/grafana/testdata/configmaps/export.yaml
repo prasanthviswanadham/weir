@@ -1,0 +1,21 @@
+# Shape of `kubectl get configmap -l grafana_dashboard -o yaml`: sidecar
+# dashboards stored as JSON strings in ConfigMap data.
+apiVersion: v1
+kind: List
+items:
+  - apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: node-dashboards
+      namespace: monitoring
+      labels: { grafana_dashboard: "1" }
+    data:
+      nodes.json: |
+        {"uid": "nodes", "title": "Nodes", "panels": [
+          {"type": "timeseries", "targets": [{"expr": "sum by (instance) (rate(node_cpu_seconds_total[5m]))"}]}
+        ]}
+      README: not a dashboard
+  - apiVersion: v1
+    kind: ConfigMap
+    metadata: { name: unrelated, namespace: monitoring }
+    data: { setting: "a=b" }

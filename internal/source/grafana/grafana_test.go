@@ -119,3 +119,23 @@ func TestAPIAndAlerts(t *testing.T) {
 		t.Fatalf("coverage: %+v", b.Coverage)
 	}
 }
+
+func TestDashboardConfigMapList(t *testing.T) {
+	dir, _ := filepath.Abs("testdata/configmaps")
+	spec, _ := source.NewSpec("type: grafana\npaths: [\"*.yaml\"]\n")
+	src, err := New(spec, source.Env{BaseDir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := src.Collect(context.Background(), source.Request{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.Coverage[model.KindDashboard] != 1 {
+		t.Fatalf("coverage %+v, warnings %v", b.Coverage, b.Warnings)
+	}
+	refs := refsByMetric(b.References)["node_cpu_seconds_total"]
+	if len(refs) != 1 || !refs[0].Labels.Uses("instance") || refs[0].Labels.Uses("cpu") {
+		t.Fatalf("configmap dashboard ref wrong: %+v", refs)
+	}
+}
