@@ -139,3 +139,17 @@ func TestDashboardConfigMapList(t *testing.T) {
 		t.Fatalf("configmap dashboard ref wrong: %+v", refs)
 	}
 }
+
+// A dashboards path that matches nothing must fail the source, not report
+// zero dashboards as a clean read.
+func TestDashboardPathNoMatch(t *testing.T) {
+	dir := t.TempDir()
+	spec, _ := source.NewSpec("type: grafana\npaths: [\"export/dashboards-*.yaml\"]\n")
+	src, err := New(spec, source.Env{BaseDir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := src.Collect(context.Background(), source.Request{}); err == nil {
+		t.Fatal("want an error for a path that matches no files")
+	}
+}

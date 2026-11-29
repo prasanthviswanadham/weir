@@ -55,9 +55,6 @@ func (f *files) Collect(ctx context.Context, _ source.Request) (*source.Batch, e
 	if err != nil {
 		return nil, err
 	}
-	if len(paths) == 0 {
-		return nil, fmt.Errorf("no rule files match %v", f.opts.Paths)
-	}
 	for _, p := range paths {
 		if ext := strings.ToLower(filepath.Ext(p)); ext != ".yaml" && ext != ".yml" && ext != ".json" {
 			continue

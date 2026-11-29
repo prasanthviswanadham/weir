@@ -4,6 +4,7 @@ package common
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -132,13 +133,22 @@ func cleanRegex(re string) string {
 func ExpandPaths(base string, patterns []string) ([]string, error) {
 	seen := map[string]bool{}
 	var out []string
-	for _, p := range patterns {
+	for _, pat := range patterns {
+		p := pat
 		if !filepath.IsAbs(p) {
 			p = filepath.Join(base, p)
 		}
 		matches, err := glob(p)
 		if err != nil {
 			return nil, err
+		}
+		// A configured path that matches nothing is almost always a mistake
+		// (wrong folder, export not run). Fail instead of reading nothing.
+		if len(matches) == 0 {
+			if filepath.IsAbs(pat) {
+				return nil, fmt.Errorf("no files match %s", pat)
+			}
+			return nil, fmt.Errorf("no files match %s (looked for %s; paths are relative to the folder holding weir.yaml)", pat, p)
 		}
 		for _, m := range matches {
 			if !seen[m] {

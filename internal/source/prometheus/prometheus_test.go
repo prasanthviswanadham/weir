@@ -3,6 +3,7 @@ package prometheus
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -104,5 +105,42 @@ func TestCollect(t *testing.T) {
 	}
 	if c.SamplesPerDay != 3*86400/15 {
 		t.Fatalf("samples/day %d", c.SamplesPerDay)
+	}
+}
+
+// The age check must not send one query over every series: through Thanos
+// that query reads object storage and times out on real clusters.
+func TestExistedAtBatches(t *testing.T) {
+	var calls int
+	var maxNames int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		calls++
+		q := r.Form.Get("query")
+		if !strings.HasPrefix(q, "group by (__name__) (") {
+			t.Errorf("unexpected query %q", q)
+		}
+		maxNames = max(maxNames, strings.Count(q, "|")+1)
+		_ = json.NewEncoder(w).Encode(map[string]any{"status": "success", "data": map[string]any{
+			"resultType": "vector", "result": []map[string]any{
+				{"metric": map[string]string{"__name__": "m_0"}, "value": []any{1, "1"}},
+			}}})
+	}))
+	defer srv.Close()
+	spec, _ := source.NewSpec("type: prometheus\nurl: " + srv.URL + "\n")
+	s, err := New(spec, source.Env{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := make([]string, 450)
+	for i := range names {
+		names[i] = fmt.Sprintf("m_%d", i)
+	}
+	got, err := s.(*Source).existedAt(context.Background(), time.Now(), names)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls != 3 || maxNames > 200 || !got["m_0"] {
+		t.Fatalf("calls=%d maxNames=%d got=%v", calls, maxNames, got)
 	}
 }

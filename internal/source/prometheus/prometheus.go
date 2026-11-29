@@ -154,7 +154,7 @@ func (s *Source) Collect(ctx context.Context, req source.Request) (*source.Batch
 
 	var aged map[string]bool
 	if s.opts.CheckAge == nil || *s.opts.CheckAge {
-		aged, err = s.existedAt(ctx, req.Now.Add(-req.MinAge))
+		aged, err = s.existedAt(ctx, req.Now.Add(-req.MinAge), names)
 		if err != nil {
 			b.Warn("%s: could not check metric age (%v); new metrics are judged by first-seen only", s.name, err)
 		}
@@ -228,13 +228,6 @@ func (s *Source) Collect(ctx context.Context, req source.Request) (*source.Batch
 		}
 	}
 	return b, nil
-}
-
-func (s *Source) matchSelector() string {
-	if s.opts.Match != "" {
-		return s.opts.Match
-	}
-	return `{__name__=~".+"}`
 }
 
 func (s *Source) metricNames(ctx context.Context, now time.Time) ([]string, error) {
@@ -334,14 +327,22 @@ func (s *Source) countQuery(ctx context.Context, now time.Time, names []string) 
 	return out, nil
 }
 
-func (s *Source) existedAt(ctx context.Context, t time.Time) (map[string]bool, error) {
-	res, err := s.instantQuery(ctx, "count by (__name__) ("+s.matchSelector()+")", t)
-	if err != nil {
-		return nil, err
-	}
+// existedAt reports which metrics had samples at t. It asks in batches of
+// names: one query over every series at t (often days back, so served from
+// object storage by Thanos or Mimir) is slow enough to time out.
+func (s *Source) existedAt(ctx context.Context, t time.Time, names []string) (map[string]bool, error) {
 	out := map[string]bool{}
-	for _, v := range res {
-		out[v.Metric["__name__"]] = true
+	const batch = 200
+	for i := 0; i < len(names); i += batch {
+		chunk := names[i:min(i+batch, len(names))]
+		sel := fmt.Sprintf(`{__name__=~"%s"}`, regexAlt(chunk))
+		res, err := s.instantQuery(ctx, "group by (__name__) ("+sel+")", t)
+		if err != nil {
+			return nil, err
+		}
+		for _, v := range res {
+			out[v.Metric["__name__"]] = true
+		}
 	}
 	return out, nil
 }
