@@ -132,6 +132,16 @@ func Parse(data []byte) ([]model.CollectorConfig, error) {
 
 // findConfigs locates collector config maps inside a document.
 func findConfigs(d map[string]any) []map[string]any {
+	// `kubectl get opentelemetrycollectors -A -o yaml` wraps the objects in a List.
+	if strings.HasSuffix(common.Str(d, "kind"), "List") {
+		var out []map[string]any
+		for _, it := range common.Slice(d, "items") {
+			if im, ok := it.(map[string]any); ok {
+				out = append(out, findConfigs(im)...)
+			}
+		}
+		return out
+	}
 	if isCollectorConfig(d) {
 		return []map[string]any{d}
 	}
