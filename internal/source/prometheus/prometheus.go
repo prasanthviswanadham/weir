@@ -327,15 +327,31 @@ func (s *Source) countQuery(ctx context.Context, now time.Time, names []string) 
 	return out, nil
 }
 
-// existedAt reports which metrics had samples at t. It asks in batches of
-// names: one query over every series at t (often days back, so served from
-// object storage by Thanos or Mimir) is slow enough to time out.
+// existedAt reports which metrics had samples just before t, in batches of
+// names. On long-term stores (Thanos, Mimir, Cortex, VictoriaMetrics) a
+// query at t, often days back, makes the store fetch chunks from object
+// storage and times out on real clusters. Their label-values API with
+// match[] and a time range answers from the index and chunk metadata
+// instead, so it is tried first; a query is the fallback.
 func (s *Source) existedAt(ctx context.Context, t time.Time, names []string) (map[string]bool, error) {
 	out := map[string]bool{}
-	const batch = 200
+	// 100 names keep the GET URL of the label-values call under 8 KiB,
+	// a common proxy limit.
+	const batch = 100
+	useIndex := s.opts.Flavor != "prometheus"
 	for i := 0; i < len(names); i += batch {
 		chunk := names[i:min(i+batch, len(names))]
 		sel := fmt.Sprintf(`{__name__=~"%s"}`, regexAlt(chunk))
+		if useIndex {
+			got, err := s.namesInRange(ctx, sel, t.Add(-ageCheckRange), t)
+			if err == nil {
+				for _, n := range got {
+					out[n] = true
+				}
+				continue
+			}
+			useIndex = false // not supported here: use queries from now on
+		}
 		res, err := s.instantQuery(ctx, "group by (__name__) ("+sel+")", t)
 		if err != nil {
 			return nil, err
@@ -345,6 +361,25 @@ func (s *Source) existedAt(ctx context.Context, t time.Time, names []string) (ma
 		}
 	}
 	return out, nil
+}
+
+// ageCheckRange is how far before t a sample must exist for the metric to
+// count as existing at t. Wide enough for long scrape intervals.
+const ageCheckRange = 15 * time.Minute
+
+func (s *Source) namesInRange(ctx context.Context, match string, start, end time.Time) ([]string, error) {
+	q := url.Values{}
+	q.Set("start", strconv.FormatInt(start.Unix(), 10))
+	q.Set("end", strconv.FormatInt(end.Unix(), 10))
+	q.Add("match[]", match)
+	var r apiResp[[]string]
+	if err := s.client.GetJSON(ctx, "/api/v1/label/__name__/values", q, &r); err != nil {
+		return nil, err
+	}
+	if r.Status != "success" {
+		return nil, fmt.Errorf("%s: %s", r.ErrorType, r.Error)
+	}
+	return r.Data, nil
 }
 
 func (s *Source) instantQuery(ctx context.Context, q string, t time.Time) ([]vectorSample, error) {

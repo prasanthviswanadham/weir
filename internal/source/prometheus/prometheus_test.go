@@ -140,7 +140,70 @@ func TestExistedAtBatches(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if calls != 3 || maxNames > 200 || !got["m_0"] {
+	if calls != 5 || maxNames > 100 || !got["m_0"] {
 		t.Fatalf("calls=%d maxNames=%d got=%v", calls, maxNames, got)
+	}
+}
+
+// On Thanos the age check uses the label-values index with match[] and a
+// time range, and never sends a query.
+func TestExistedAtUsesIndexOnThanos(t *testing.T) {
+	var queries, index int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/query":
+			queries++
+		case "/api/v1/label/__name__/values":
+			index++
+			q := r.URL.Query()
+			if len(q["match[]"]) != 1 || q.Get("start") == "" || q.Get("end") == "" {
+				t.Errorf("label values without match[]/start/end: %v", q)
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"status": "success", "data": []string{"m_1"}})
+			return
+		}
+		http.Error(w, "unexpected", http.StatusBadRequest)
+	}))
+	defer srv.Close()
+	spec, _ := source.NewSpec("type: prometheus\nflavor: thanos\nurl: " + srv.URL + "\n")
+	s, err := New(spec, source.Env{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.(*Source).existedAt(context.Background(), time.Now(), []string{"m_0", "m_1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if queries != 0 || index != 1 || !got["m_1"] || got["m_0"] {
+		t.Fatalf("queries=%d index=%d got=%v", queries, index, got)
+	}
+}
+
+// If the index call is refused, the age check falls back to queries.
+func TestExistedAtFallsBackToQuery(t *testing.T) {
+	var queries int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/label/__name__/values" {
+			http.Error(w, "nope", http.StatusBadRequest)
+			return
+		}
+		queries++
+		_ = json.NewEncoder(w).Encode(map[string]any{"status": "success", "data": map[string]any{
+			"resultType": "vector", "result": []map[string]any{
+				{"metric": map[string]string{"__name__": "m_0"}, "value": []any{1, "1"}},
+			}}})
+	}))
+	defer srv.Close()
+	spec, _ := source.NewSpec("type: prometheus\nflavor: mimir\nurl: " + srv.URL + "\n")
+	s, err := New(spec, source.Env{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.(*Source).existedAt(context.Background(), time.Now(), []string{"m_0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if queries != 1 || !got["m_0"] {
+		t.Fatalf("queries=%d got=%v", queries, got)
 	}
 }
