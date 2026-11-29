@@ -18,6 +18,7 @@ func reportData(cfg *config.Config, p *engine.Plan) *report.Data {
 		Now: p.Collected.Now, Mode: cfg.Mode, Currency: cfg.Pricing.Currency, Window: cfg.Window.D(),
 		Findings: p.Findings, Totals: p.Totals, Coverage: p.Collected.Coverage, Warnings: p.Collected.Warnings,
 		Incomplete: !p.Collected.Coverage.Complete(), Emitter: cfg.Output.Emitter,
+		MinAge: cfg.MinAge.D(),
 	}
 }
 

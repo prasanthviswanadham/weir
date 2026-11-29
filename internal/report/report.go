@@ -30,6 +30,29 @@ type Data struct {
 	// Incomplete is true when a required source failed (FR-53).
 	Incomplete bool
 	Emitter    string
+	// MinAge is how long a metric must exist before it is judged.
+	MinAge time.Duration
+}
+
+// tooNew sums the metrics held back because they are younger than MinAge.
+func (d *Data) tooNew() (n int, series int64, monthly float64) {
+	for _, x := range d.Findings {
+		if x.Class == model.ClassTooNew {
+			n++
+			series += x.Series
+			monthly += x.MonthlyCost
+		}
+	}
+	return n, series, monthly
+}
+
+func (d *Data) tooNewNote() string {
+	n, series, monthly := d.tooNew()
+	if n == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%d metrics (%s series, %s/mo) were not judged: the backend shows no data for them %s ago (minAge). If the backend keeps that much history, they are new; if not, lower minAge.",
+		n, Count(series), Money(d.Currency, monthly), config.FormatDuration(d.MinAge))
 }
 
 // Filter selects findings for output.
@@ -137,7 +160,13 @@ func Table(w io.Writer, d *Data, f Filter) {
 	fmt.Fprintf(w, "Total cost %s/mo · waste found %s/mo · in this change %s/mo (%d proposed, %d deferred, %d blocked, %d report-only)\n\n",
 		Money(d.Currency, t.TotalMonthly), Money(d.Currency, t.WasteMonthly), Money(d.Currency, t.ProposedSaving),
 		t.ProposedCount, t.DeferredCount, t.BlockedCount, t.ReportOnlyCount)
+	note := d.tooNewNote()
 	if len(fs) == 0 {
+		if note != "" {
+			fmt.Fprintln(w, "No waste found among the metrics old enough to judge.")
+			fmt.Fprintln(w, note)
+			return
+		}
 		fmt.Fprintln(w, "No waste found.")
 		return
 	}
@@ -149,6 +178,9 @@ func Table(w io.Writer, d *Data, f Filter) {
 			ActionText(x), x.Metric, x.Owner.Key(), x.Risk)
 	}
 	_ = tw.Flush()
+	if note != "" {
+		fmt.Fprintf(w, "\n%s\n", note)
+	}
 	if len(d.Warnings) > 0 {
 		fmt.Fprintf(w, "\n%d warnings (run with -o json or `weir inventory` for details)\n", len(d.Warnings))
 	}
@@ -318,6 +350,9 @@ func writeCoverage(w io.Writer, d *Data) {
 	fmt.Fprintln(w, "### What Weir checked")
 	fmt.Fprintln(w)
 	fmt.Fprintf(w, "%s.\n\n", checked(d.Coverage.Kinds))
+	if note := d.tooNewNote(); note != "" {
+		fmt.Fprintf(w, "%s\n\n", note)
+	}
 	var failed []string
 	for _, s := range d.Coverage.Sources {
 		if !s.OK {

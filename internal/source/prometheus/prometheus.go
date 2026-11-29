@@ -157,6 +157,9 @@ func (s *Source) Collect(ctx context.Context, req source.Request) (*source.Batch
 		aged, err = s.existedAt(ctx, req.Now.Add(-req.MinAge), names)
 		if err != nil {
 			b.Warn("%s: could not check metric age (%v); new metrics are judged by first-seen only", s.name, err)
+		} else if len(aged) == 0 && len(names) > 0 {
+			b.Warn("%s: no metric has data at %s (now - minAge %s), so every metric is judged too new; check the backend's retention or lower minAge",
+				s.name, req.Now.Add(-req.MinAge).UTC().Format(time.RFC3339), req.MinAge)
 		}
 	}
 
