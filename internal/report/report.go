@@ -51,7 +51,7 @@ func (d *Data) tooNewNote() string {
 	if n == 0 {
 		return ""
 	}
-	return fmt.Sprintf("%d metrics (%s series, %s/mo) were not judged: the backend shows no data for them %s ago (minAge). If the backend keeps that much history, they are new; if not, lower minAge.",
+	return fmt.Sprintf("%d metrics (%s series, %s/mo) were not judged: Weir could not confirm they existed %s ago (minAge). Either they are new, the age check failed (see warnings), or the backend keeps less history than minAge.",
 		n, Count(series), Money(d.Currency, monthly), config.FormatDuration(d.MinAge))
 }
 
