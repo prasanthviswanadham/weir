@@ -15,9 +15,10 @@ type Plan struct {
 	Result    *analyze.Result
 	Findings  []*model.Finding
 	Totals    guard.Totals
-	// Files and Diff are set by Render.
-	Files []emit.File
-	Diff  string
+	// Files, FileDiffs and Diff are set by Render.
+	Files     []emit.File
+	FileDiffs []FileDiff
+	Diff      string
 }
 
 // Proposed returns the findings in this change set.

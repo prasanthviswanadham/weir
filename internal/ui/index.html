@@ -1,0 +1,710 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weir</title>
+<style>
+:root {
+  --bg: #f6f5f1; --panel: #ffffff; --sunk: #efede7; --line: #dedad0; --line-soft: #e9e6de;
+  --ink: #1d232c; --ink-2: #4a525e; --ink-3: #7a818b;
+  --accent: #0e6e66; --accent-soft: #d8ece9; --accent-ink: #ffffff;
+  --waste: #b4441b; --waste-soft: #f6e1d7;
+  --warn: #9a6400; --warn-soft: #f5e9cc;
+  --info: #2d5fa8; --info-soft: #dde7f6;
+  --block: #b3261e; --block-soft: #f6dcda;
+  --muted-soft: #e6e3dc;
+  --c-unused: #c8562a; --c-partly_used: #d99a2b; --c-used: #3d8a5a; --c-protected: #3b6db3; --c-too_new: #9aa0a8;
+  --add-bg: #e3f2e6; --add-ink: #1d5e30; --del-bg: #f8e1df; --del-ink: #8a2a22; --hunk: #5a6fa0;
+  --shadow: 0 1px 2px rgba(29,35,44,.06), 0 4px 16px rgba(29,35,44,.06);
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14181d; --panel: #1b2027; --sunk: #11151a; --line: #2c333c; --line-soft: #232930;
+    --ink: #e7e9ec; --ink-2: #b2b8c0; --ink-3: #848b95;
+    --accent: #4fbfb3; --accent-soft: #173a37; --accent-ink: #0b1a19;
+    --waste: #f08a5d; --waste-soft: #3a2219;
+    --warn: #e2b357; --warn-soft: #362b14;
+    --info: #86aef0; --info-soft: #1b2a42;
+    --block: #f2837b; --block-soft: #3d1d1b;
+    --muted-soft: #262c34;
+    --c-unused: #e0754a; --c-partly_used: #e2b357; --c-used: #5fb37f; --c-protected: #6f9ae0; --c-too_new: #6b727c;
+    --add-bg: #15301f; --add-ink: #8fdca6; --del-bg: #3a1a18; --del-ink: #f4a29b; --hunk: #8ea3d6;
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 4px 16px rgba(0,0,0,.25);
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 14px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+a { color: var(--accent); }
+code, .mono { font-family: var(--mono); font-size: 12.5px; }
+button { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+
+.wrap { max-width: 1320px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+
+/* Header */
+header.top { border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 20; }
+header.top .wrap { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding-block: 10px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 16px; letter-spacing: -.01em; }
+.brand svg { color: var(--accent); }
+.meta { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; color: var(--ink-2); font-size: 12.5px; }
+.chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; background: var(--sunk); border: 1px solid var(--line-soft); white-space: nowrap; }
+.chip .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--c-used); }
+.chip.bad .dot { background: var(--block); }
+.chip.bad { color: var(--block); }
+.spacer { flex: 1; }
+.btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--panel); border-radius: 7px; padding: 6px 12px; cursor: pointer; font-size: 13px; text-decoration: none; color: var(--ink); }
+.btn:hover { border-color: var(--ink-3); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.btn.small { padding: 3px 9px; font-size: 12px; }
+.btn[disabled] { opacity: .55; cursor: default; }
+.spin { width: 12px; height: 12px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+main { padding-block: 20px 60px; display: flex; flex-direction: column; gap: 18px; }
+
+/* Banners */
+.banner { border-radius: 9px; padding: 10px 14px; border: 1px solid; font-size: 13.5px; }
+.banner.bad { background: var(--block-soft); border-color: color-mix(in srgb, var(--block) 35%, transparent); color: var(--ink); }
+.banner.warn { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 35%, transparent); }
+.banner b { font-weight: 650; }
+
+/* Summary */
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 11px; padding: 14px 16px; box-shadow: var(--shadow); min-width: 0; }
+.card .k { font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-3); font-weight: 600; }
+.card .v { font-size: 26px; font-weight: 650; letter-spacing: -.02em; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.card .v small { font-size: 13px; font-weight: 500; color: var(--ink-3); letter-spacing: 0; }
+.card .s { font-size: 12.5px; color: var(--ink-2); margin-top: 2px; }
+.card.waste .v { color: var(--waste); }
+.card.change .v { color: var(--accent); }
+
+.flow { background: var(--panel); border: 1px solid var(--line); border-radius: 11px; padding: 14px 16px; box-shadow: var(--shadow); }
+.flow-head { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--ink-2); margin-bottom: 8px; }
+.flow-head b { color: var(--ink); font-weight: 650; }
+.bar { display: flex; height: 18px; border-radius: 5px; overflow: hidden; background: var(--sunk); gap: 2px; }
+.bar > span { display: block; height: 100%; min-width: 2px; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 10px; font-size: 12.5px; color: var(--ink-2); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.legend b { color: var(--ink); font-variant-numeric: tabular-nums; font-weight: 600; }
+
+/* Tabs */
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); overflow-x: auto; overflow-y: hidden; }
+.tab { border: 0; background: none; padding: 9px 14px; cursor: pointer; color: var(--ink-2); border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; font-weight: 550; }
+.tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+.tab .n { font-size: 11.5px; background: var(--sunk); border-radius: 999px; padding: 1px 7px; margin-left: 6px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+
+/* Toolbar */
+.toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.search { flex: 1 1 240px; min-width: 0; padding: 7px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); color: var(--ink); font: inherit; }
+select { padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); color: var(--ink); font: inherit; font-size: 13px; max-width: 100%; }
+.filters { display: flex; gap: 6px; flex-wrap: wrap; }
+.fchip { border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 3px 10px; font-size: 12.5px; cursor: pointer; color: var(--ink-2); }
+.fchip[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.fchip .n { opacity: .7; margin-left: 4px; font-variant-numeric: tabular-nums; }
+
+/* Table */
+.tablewrap { background: var(--panel); border: 1px solid var(--line); border-radius: 11px; overflow-x: auto; box-shadow: var(--shadow); }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th { text-align: left; font-weight: 600; font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-3); padding: 9px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; background: var(--panel); position: sticky; top: 0; }
+th.sortable { cursor: pointer; user-select: none; }
+th.sortable:hover { color: var(--ink); }
+th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
+td { padding: 8px 12px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+tbody tr { cursor: pointer; }
+tbody tr:hover td { background: var(--sunk); }
+tbody tr:last-child td { border-bottom: 0; }
+td.metric { font-family: var(--mono); font-size: 12.5px; word-break: break-all; min-width: 220px; }
+td.dim { color: var(--ink-2); }
+.more { text-align: center; padding: 10px; }
+.empty { padding: 40px 16px; text-align: center; color: var(--ink-2); }
+
+/* Pills */
+.pill { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 999px; white-space: nowrap; }
+.st-proposed { background: var(--accent-soft); color: var(--accent); }
+.st-deferred { background: var(--warn-soft); color: var(--warn); }
+.st-candidate { background: var(--info-soft); color: var(--info); }
+.st-report-only { background: var(--muted-soft); color: var(--ink-2); }
+.st-blocked { background: var(--block-soft); color: var(--block); }
+.st-unused { background: var(--waste-soft); color: var(--waste); }
+.st-partly_used { background: var(--warn-soft); color: var(--warn); }
+.st-used { background: color-mix(in srgb, var(--c-used) 18%, transparent); color: var(--c-used); }
+.st-protected { background: var(--info-soft); color: var(--info); }
+.st-too_new { background: var(--muted-soft); color: var(--ink-2); }
+.risk-high { color: var(--block); font-weight: 600; }
+.risk-medium { color: var(--warn); }
+.risk-low { color: var(--ink-2); }
+
+/* Diff */
+.diff { font-family: var(--mono); font-size: 12px; line-height: 1.55; background: var(--sunk); border-radius: 8px; overflow-x: auto; padding: 8px 0; border: 1px solid var(--line-soft); }
+.diff div { white-space: pre; padding: 0 12px; min-width: max-content; }
+.diff .add { background: var(--add-bg); color: var(--add-ink); }
+.diff .del { background: var(--del-bg); color: var(--del-ink); }
+.diff .hunk { color: var(--hunk); padding-top: 6px; }
+.diff .meta { color: var(--ink-3); }
+.diff .rule { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+.diff .hl { outline: 2px solid var(--accent); outline-offset: -2px; }
+.file { background: var(--panel); border: 1px solid var(--line); border-radius: 11px; padding: 12px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.file-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.file-head .path { font-family: var(--mono); font-weight: 600; font-size: 13px; word-break: break-all; }
+.plus { color: var(--add-ink); font-family: var(--mono); font-size: 12px; }
+.minus { color: var(--del-ink); font-family: var(--mono); font-size: 12px; }
+.stack { display: flex; flex-direction: column; gap: 14px; }
+.howto { background: var(--panel); border: 1px solid var(--line); border-radius: 11px; padding: 14px 16px; display: flex; gap: 16px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+.howto p { margin: 0; max-width: 70ch; color: var(--ink-2); }
+.howto code { background: var(--sunk); padding: 1px 6px; border-radius: 4px; color: var(--ink); }
+
+/* Attention */
+.group { background: var(--panel); border: 1px solid var(--line); border-radius: 11px; box-shadow: var(--shadow); overflow: hidden; }
+.group > h3 { margin: 0; padding: 12px 16px; font-size: 14px; border-bottom: 1px solid var(--line-soft); display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.group > h3 .sum { color: var(--ink-3); font-weight: 500; font-size: 12.5px; }
+.group > .lead { padding: 10px 16px 0; margin: 0; color: var(--ink-2); max-width: 85ch; }
+.fix { padding: 12px 16px; border-top: 1px solid var(--line-soft); display: flex; flex-direction: column; gap: 6px; }
+.group > .lead + .fix { border-top: 0; }
+.fix-title { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; font-weight: 600; }
+.fix-title .gain { margin-left: auto; color: var(--waste); font-variant-numeric: tabular-nums; font-weight: 650; }
+.fix p { margin: 0; color: var(--ink-2); max-width: 90ch; }
+.metrics { display: flex; gap: 5px; flex-wrap: wrap; }
+.metrics button { border: 1px solid var(--line); background: var(--sunk); border-radius: 5px; padding: 1px 7px; font-family: var(--mono); font-size: 11.5px; cursor: pointer; color: var(--ink); }
+.metrics button:hover { border-color: var(--accent); }
+pre.q { margin: 0; font-family: var(--mono); font-size: 12px; background: var(--sunk); padding: 8px 10px; border-radius: 6px; white-space: pre-wrap; word-break: break-word; }
+
+/* Drawer */
+.scrim { position: fixed; inset: 0; background: rgba(10,14,20,.35); z-index: 30; }
+.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(680px, 100vw); background: var(--bg); z-index: 31; box-shadow: -8px 0 30px rgba(0,0,0,.18); display: flex; flex-direction: column; }
+.drawer-head { padding: 14px 18px; padding-top: max(14px, env(safe-area-inset-top, 0px)); border-bottom: 1px solid var(--line); background: var(--panel); display: flex; gap: 10px; align-items: flex-start; }
+.drawer-head h2 { margin: 0; font-family: var(--mono); font-size: 15px; word-break: break-all; font-weight: 650; }
+.drawer-head .id { color: var(--ink-3); font-size: 12px; font-family: var(--mono); margin-top: 3px; word-break: break-all; }
+.drawer-body { overflow-y: auto; padding: 16px 18px 40px; display: flex; flex-direction: column; gap: 18px; }
+.drawer section h4 { margin: 0 0 8px; font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-3); }
+.kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+.kv div { background: var(--panel); border: 1px solid var(--line-soft); border-radius: 8px; padding: 8px 10px; min-width: 0; }
+.kv .k { font-size: 11px; color: var(--ink-3); text-transform: uppercase; letter-spacing: .05em; }
+.kv .v { font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.callout { border-radius: 9px; padding: 12px 14px; border: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; gap: 8px; }
+.callout.ok { border-color: color-mix(in srgb, var(--accent) 40%, transparent); background: color-mix(in srgb, var(--accent-soft) 55%, var(--panel)); }
+.callout.bad { border-color: color-mix(in srgb, var(--block) 35%, transparent); background: color-mix(in srgb, var(--block-soft) 55%, var(--panel)); }
+.callout.warn { border-color: color-mix(in srgb, var(--warn) 35%, transparent); background: color-mix(in srgb, var(--warn-soft) 55%, var(--panel)); }
+.callout p { margin: 0; }
+.callout .g { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
+ul.refs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+ul.refs li { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.kind { font-size: 11px; color: var(--ink-3); text-transform: uppercase; letter-spacing: .05em; min-width: 92px; }
+.labels td { padding: 5px 10px; cursor: default; }
+.labels tbody tr { cursor: default; }
+.labels tbody tr:hover td { background: none; }
+.tag { font-size: 11px; padding: 0 6px; border-radius: 4px; background: var(--sunk); color: var(--ink-2); }
+.tag.used { background: color-mix(in srgb, var(--c-used) 18%, transparent); color: var(--c-used); }
+.tag.rm { background: var(--waste-soft); color: var(--waste); }
+.notes { margin: 0; padding-left: 18px; color: var(--ink-2); }
+
+/* Loading */
+.loading { min-height: 60vh; display: grid; place-items: center; text-align: center; color: var(--ink-2); }
+.loading .big { font-size: 17px; color: var(--ink); font-weight: 600; margin-bottom: 6px; }
+.loading .spin { width: 22px; height: 22px; margin: 0 auto 14px; color: var(--accent); border-width: 3px; }
+.toast { position: fixed; bottom: max(16px, env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 7px 14px; border-radius: 8px; font-size: 13px; z-index: 40; }
+
+@media (max-width: 640px) {
+  .card .v { font-size: 22px; }
+  header.top .wrap { gap: 8px; }
+  .hide-sm { display: none; }
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="brand">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 8c2.5 0 2.5 2 5 2s2.5-2 5-2 2.5 2 5 2 2.5-2 5-2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="3" y="13" width="18" height="3" rx="1" fill="currentColor"/><path d="M5 20c1.5 0 1.5-1 3-1s1.5 1 3 1 1.5-1 3-1 1.5 1 3 1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" opacity=".55"/></svg>
+      Weir
+    </div>
+    <div class="meta" id="meta"></div>
+    <div class="spacer"></div>
+    <span class="meta" id="generated"></span>
+    <button class="btn" id="refresh" type="button">Refresh</button>
+  </div>
+</header>
+
+<main class="wrap" id="app">
+  <div class="loading" id="loading"><div><div class="spin"></div><div class="big">Analysing your telemetry…</div><div id="loading-sub">Reading the backend, dashboards, rules and query logs.</div></div></div>
+</main>
+
+<script>
+"use strict";
+const S = { snap: null, tab: "findings", status: {}, sort: { key: "saving", dir: -1 }, filters: { status: new Set(), q: "", owner: "" }, mfilters: { cls: new Set(), q: "" }, limit: 200, mlimit: 200, open: null };
+const $ = (sel, el = document) => el.querySelector(sel);
+
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  if (attrs) for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (k === "href") { if (/^(https?:|\/|#)/i.test(v)) el.setAttribute("href", v); }
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids.flat(Infinity)) {
+    if (k == null || k === false) continue;
+    el.append(k instanceof Node ? k : document.createTextNode(String(k)));
+  }
+  return el;
+}
+
+/* ---------- formatting (mirrors internal/report) ---------- */
+const SYM = { USD: "$", EUR: "€", GBP: "£", INR: "₹", JPY: "¥" };
+function money(v) {
+  const c = S.snap ? S.snap.currency : "USD", s = SYM[c];
+  if (!s) return Math.round(v) + " " + c;
+  if (v >= 100) return s + Math.round(v).toLocaleString("en-US");
+  return s + v.toFixed(2);
+}
+function count(n) {
+  if (n >= 1e6) return (n / 1e6).toFixed(1) + "M";
+  if (n >= 1e4) return Math.round(n / 1e3) + "k";
+  if (n >= 1e3) return (n / 1e3).toFixed(1) + "k";
+  return String(n);
+}
+function pct(a, b) { return b ? (a * 100 / b) : 0; }
+function ago(t) {
+  const s = Math.max(0, (Date.now() - new Date(t).getTime()) / 1000);
+  if (s < 60) return "just now";
+  if (s < 3600) return Math.floor(s / 60) + " min ago";
+  if (s < 86400) return Math.floor(s / 3600) + " h ago";
+  return new Date(t).toLocaleString();
+}
+function actionable(f) { return f.action && f.action.kind && f.action.kind !== "none"; }
+function blocked(f) { return f.blockedBy && f.blockedBy.length > 0; }
+function status(f) {
+  if (!actionable(f)) return f.class;
+  if (blocked(f)) return "blocked";
+  if (f.placement === "report_only") return "report-only";
+  if (f.proposed) return "proposed";
+  if (f.deferred) return "deferred";
+  return "candidate";
+}
+function actionText(f) {
+  const a = f.action || {};
+  switch (a.kind) {
+    case "drop": return "drop metric";
+    case "aggregate": return "remove " + (a.remove || []).join(", ");
+    case "labeldrop": return "drop label " + (a.remove || []).join(", ");
+    case "downsample": return "downsample";
+  }
+  return "keep";
+}
+function owner(o) {
+  if (!o) return "unowned";
+  if (o.team) return "team:" + o.team;
+  if (o.namespace) return "namespace:" + o.namespace;
+  if (o.service) return "service:" + o.service;
+  return "unowned";
+}
+function origins(f) {
+  return (f.origins || []).map(o => o.job + (o.metricsPath ? " " + o.metricsPath : "")).join(", ");
+}
+const STATUS_LABEL = { proposed: "in this change", deferred: "deferred", candidate: "candidate", "report-only": "report-only", blocked: "blocked", unused: "unused", partly_used: "partly used", used: "used", protected: "protected", too_new: "too new" };
+const pill = st => h("span", { class: "pill st-" + st }, STATUS_LABEL[st] || st);
+const CLASS_ORDER = ["unused", "partly_used", "used", "protected", "too_new"];
+const CLASS_LABEL = { unused: "Unused", partly_used: "Partly used", used: "Used", protected: "Protected", too_new: "Too new to judge" };
+const KIND_LABEL = { dashboard: "dashboard", alert: "alert", recording_rule: "recording rule", slo: "SLO", adhoc_query: "ad-hoc query", manual: "manual", dashboard_variable: "variable" };
+const KIND_PLURAL = { dashboard: "dashboards", alert: "alerts", recording_rule: "recording rules", slo: "SLOs", adhoc_query: "ad-hoc queries", manual: "manual entries", dashboard_variable: "variables" };
+
+function toast(msg) {
+  const t = h("div", { class: "toast", role: "status" }, msg);
+  document.body.append(t);
+  setTimeout(() => t.remove(), 1800);
+}
+async function copy(text) {
+  try { await navigator.clipboard.writeText(text); toast("Copied"); }
+  catch { toast("Copy failed: select the text instead"); }
+}
+
+/* ---------- data loading ---------- */
+async function getJSON(url, opts) {
+  const r = await fetch(url, opts);
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body.error || r.statusText);
+  return body;
+}
+let pollTimer = null;
+async function poll() {
+  clearTimeout(pollTimer);
+  let st;
+  try { st = await getJSON("/api/status"); }
+  catch (e) { S.status = { error: "Weir is not reachable: " + e.message }; renderChrome(); pollTimer = setTimeout(poll, 4000); return; }
+  const had = S.snap && S.snap.generated;
+  S.status = st;
+  if (st.generated && st.generated !== had) {
+    try { S.snap = await getJSON("/api/snapshot"); indexSnap(); render(); }
+    catch (e) { S.status.error = e.message; }
+  }
+  renderChrome();
+  if (!S.snap && !st.running && st.error) renderFatal(st.error);
+  if (st.running) pollTimer = setTimeout(poll, 1500);
+}
+async function refresh() {
+  try { await getJSON("/api/refresh", { method: "POST", headers: { "X-Weir": "1" } }); }
+  catch (e) { toast(e.message); }
+  poll();
+}
+
+function indexSnap() {
+  const s = S.snap;
+  s.byId = new Map(s.findings.map(f => [f.id, f]));
+  s.actionable = s.findings.filter(actionable);
+  // One row per metric for the inventory view and the class bar.
+  const seen = new Map();
+  for (const f of s.findings) {
+    const m = seen.get(f.metric);
+    if (!m) seen.set(f.metric, { metric: f.metric, cls: f.class, series: f.series, cost: f.monthlyCost, refs: f.evidence.references, usedBy: (f.evidence.usedBy || []).length, owner: owner(f.owner), findings: [f], origins: origins(f) });
+    else m.findings.push(f);
+  }
+  s.metrics = [...seen.values()];
+  s.owners = [...new Set(s.actionable.map(f => owner(f.owner)))].sort();
+}
+
+/* ---------- chrome ---------- */
+function renderChrome() {
+  const s = S.snap, st = S.status;
+  const meta = $("#meta"); meta.replaceChildren();
+  if (s) {
+    meta.append(h("span", { class: "chip" }, "mode ", h("b", null, s.mode)), h("span", { class: "chip hide-sm" }, "window ", h("b", null, s.window)), h("span", { class: "chip hide-sm" }, "min age ", h("b", null, s.minAge)));
+    for (const src of s.coverage.sources || []) {
+      meta.append(h("span", { class: "chip hide-sm" + (src.ok ? "" : " bad"), title: src.error || (src.type + (src.required ? ", required" : "")) }, h("span", { class: "dot" }), src.name));
+    }
+  }
+  const gen = $("#generated");
+  gen.textContent = st.running ? "analysing…" : (s ? "updated " + ago(s.generated) : "");
+  const b = $("#refresh");
+  b.disabled = !!st.running;
+  b.replaceChildren(st.running ? h("span", { class: "spin" }) : "", st.running ? "Running" : "Refresh");
+  if (!s && st.running && st.startedAt) {
+    const sub = $("#loading-sub");
+    if (sub) sub.textContent = "Reading the backend, dashboards, rules and query logs · " + Math.round((Date.now() - new Date(st.startedAt)) / 1000) + "s";
+  }
+}
+function renderFatal(msg) {
+  $("#app").replaceChildren(h("div", { class: "banner bad" }, h("b", null, "The analysis failed. "), msg, h("div", { style: "margin-top:6px" }, "Fix weir.yaml or the source and press Refresh.")));
+}
+
+/* ---------- main render ---------- */
+function render() {
+  const s = S.snap;
+  if (!s) return;
+  const app = $("#app");
+  const kids = [];
+  if (S.status.error) kids.push(h("div", { class: "banner bad" }, h("b", null, "The last refresh failed: "), S.status.error, " Showing the previous result."));
+  if (s.incomplete) kids.push(h("div", { class: "banner bad" }, h("b", null, "Incomplete: "), "a required source failed, so Weir proposes no change. ", (s.coverage.sources || []).filter(x => !x.ok).map(x => x.name + ": " + (x.error || "failed")).join("; ")));
+  if (s.renderError) kids.push(h("div", { class: "banner bad" }, h("b", null, "Could not render the change: "), s.renderError));
+  kids.push(summary(), flowBar());
+  if ((s.notices || []).length) kids.push(h("div", { class: "banner warn" }, h("b", null, "Notice"), (s.notices.length > 1 ? "s" : ""), ": ", ...s.notices.map((n, i) => [i ? h("br") : "", n])));
+  const counts = { findings: s.actionable.length, changes: s.files.length, attention: attentionCount(), metrics: s.metrics.length };
+  const tabs = h("div", { class: "tabs", role: "tablist" },
+    [["findings", "Findings"], ["changes", "Changes"], ["attention", "Needs attention"], ["metrics", "All metrics"]].map(([k, l]) =>
+      h("button", { class: "tab", role: "tab", "aria-selected": String(S.tab === k), onclick: () => { location.hash = k; } }, l, h("span", { class: "n" }, counts[k]))));
+  kids.push(tabs);
+  const view = h("div", { id: "view", class: "stack" });
+  kids.push(view);
+  app.replaceChildren(...kids);
+  renderView();
+}
+function renderView() {
+  const v = $("#view"); if (!v) return;
+  const fn = { findings: viewFindings, changes: viewChanges, attention: viewAttention, metrics: viewMetrics }[S.tab] || viewFindings;
+  v.replaceChildren(...[fn()].flat(Infinity));
+}
+
+function summary() {
+  const s = S.snap, t = s.totals;
+  const wastePct = pct(t.WasteMonthly, t.TotalMonthly);
+  const dropPct = pct(t.ProposedSeries, s.totalSeries);
+  return h("div", { class: "cards" },
+    h("div", { class: "card" }, h("div", { class: "k" }, "Telemetry cost"), h("div", { class: "v" }, money(t.TotalMonthly), h("small", null, " /mo")), h("div", { class: "s" }, count(s.totalSeries) + " active series")),
+    h("div", { class: "card waste" }, h("div", { class: "k" }, "Waste found"), h("div", { class: "v" }, money(t.WasteMonthly), h("small", null, " /mo")), h("div", { class: "s" }, wastePct.toFixed(0) + "% of the cost is unused or over-labelled")),
+    h("div", { class: "card change" }, h("div", { class: "k" }, "In this change"), h("div", { class: "v" }, money(t.ProposedSaving), h("small", null, " /mo")), h("div", { class: "s" }, t.ProposedCount + " rules · −" + count(t.ProposedSeries) + " series (" + dropPct.toFixed(1) + "%, cap " + s.maxSeriesPercentPerPR + "%)")),
+    h("div", { class: "card" }, h("div", { class: "k" }, "Held back"), h("div", { class: "v" }, String(t.DeferredCount + t.BlockedCount + t.ReportOnlyCount)), h("div", { class: "s" }, t.DeferredCount + " deferred · " + t.BlockedCount + " blocked · " + t.ReportOnlyCount + " report-only")));
+}
+
+function flowBar() {
+  const s = S.snap, by = {};
+  for (const m of s.metrics) { const b = by[m.cls] || (by[m.cls] = { n: 0, series: 0, cost: 0 }); b.n++; b.series += m.series; b.cost += m.cost; }
+  const total = s.metrics.reduce((a, m) => a + m.series, 0) || 1;
+  return h("div", { class: "flow" },
+    h("div", { class: "flow-head" }, h("span", null, h("b", null, "Where the series go"), " · usage of every metric over the last " + s.window), h("span", null, s.metrics.length + " metrics")),
+    h("div", { class: "bar", role: "img", "aria-label": "series by usage class" }, CLASS_ORDER.filter(c => by[c]).map(c => h("span", { style: `width:${pct(by[c].series, total)}%;background:var(--c-${c})`, title: `${CLASS_LABEL[c]}: ${count(by[c].series)} series` }))),
+    h("div", { class: "legend" }, CLASS_ORDER.filter(c => by[c]).map(c => h("span", null, h("i", { style: `background:var(--c-${c})` }), CLASS_LABEL[c] + " ", h("b", null, count(by[c].series)), ` series · ${by[c].n} metrics · ${pct(by[c].series, total).toFixed(0)}%`))));
+}
+
+/* ---------- Findings ---------- */
+const STATUSES = ["proposed", "deferred", "candidate", "report-only", "blocked"];
+function viewFindings() {
+  const s = S.snap, F = S.filters;
+  const c = {}; for (const f of s.actionable) c[status(f)] = (c[status(f)] || 0) + 1;
+  const toolbar = h("div", { class: "toolbar" },
+    h("input", { class: "search", type: "search", placeholder: "Search metric, label, job or dashboard", value: F.q, oninput: e => { F.q = e.target.value; S.limit = 200; drawTable(); } }),
+    s.owners.length > 1 ? h("select", { onchange: e => { F.owner = e.target.value; drawTable(); }, "aria-label": "owner" }, h("option", { value: "" }, "All owners"), s.owners.map(o => h("option", { value: o, selected: F.owner === o }, o))) : null,
+    h("div", { class: "filters" }, STATUSES.filter(x => c[x]).map(x => h("button", { class: "fchip", "aria-pressed": String(F.status.has(x)), onclick: e => { F.status.has(x) ? F.status.delete(x) : F.status.add(x); e.currentTarget.setAttribute("aria-pressed", String(F.status.has(x))); S.limit = 200; drawTable(); } }, STATUS_LABEL[x], h("span", { class: "n" }, c[x])))));
+  const wrap = h("div", { id: "ftable" });
+  setTimeout(drawTable);
+  return [toolbar, wrap];
+}
+function matchQ(f, q) {
+  if (!q) return true;
+  q = q.toLowerCase();
+  const hay = [f.metric, f.id, actionText(f), origins(f), owner(f.owner), ...(f.evidence.usedBy || []).map(r => r.title || r.id), ...(f.action.remove || [])].join(" ").toLowerCase();
+  return q.split(/\s+/).every(w => hay.includes(w));
+}
+const SORTS = { saving: f => f.saving, series: f => f.series, metric: f => f.metric, status: f => STATUSES.indexOf(status(f)), risk: f => ({ low: 0, medium: 1, high: 2 })[f.risk] ?? 3, owner: f => owner(f.owner) };
+function drawTable() {
+  const el = $("#ftable"); if (!el) return;
+  const F = S.filters;
+  let rows = S.snap.actionable.filter(f => (!F.status.size || F.status.has(status(f))) && (!F.owner || owner(f.owner) === F.owner) && matchQ(f, F.q));
+  const k = SORTS[S.sort.key], d = S.sort.dir;
+  rows.sort((a, b) => { const x = k(a), y = k(b); return (x < y ? -1 : x > y ? 1 : 0) * d || b.saving - a.saving; });
+  if (!rows.length) { el.replaceChildren(h("div", { class: "tablewrap" }, h("div", { class: "empty" }, S.snap.actionable.length ? "No finding matches these filters." : "No waste found among the metrics old enough to judge."))); return; }
+  const th = (key, label, cls) => h("th", { class: "sortable " + (cls || ""), onclick: () => { S.sort = { key, dir: S.sort.key === key ? -S.sort.dir : (key === "metric" || key === "owner" || key === "status" ? 1 : -1) }; drawTable(); } }, label, S.sort.key === key ? (S.sort.dir < 0 ? " ↓" : " ↑") : "");
+  const shown = rows.slice(0, S.limit);
+  const sum = rows.reduce((a, f) => a + f.saving, 0);
+  el.replaceChildren(h("div", { class: "tablewrap" }, h("table", null,
+    h("thead", null, h("tr", null, th("status", "Status"), th("metric", "Metric"), h("th", null, "Change"), th("series", "Series", "num"), th("saving", "Saving/mo", "num"), th("risk", "Risk"), h("th", { class: "hide-sm" }, "Scraped by"), th("owner", "Owner", "hide-sm"))),
+    h("tbody", null, shown.map(f => h("tr", { onclick: () => openFinding(f.id) },
+      h("td", null, pill(status(f))), h("td", { class: "metric" }, f.metric), h("td", { class: "dim" }, actionText(f)),
+      h("td", { class: "num" }, count(f.series) + " → " + count(f.seriesAfter)), h("td", { class: "num" }, money(f.saving)),
+      h("td", { class: "risk-" + f.risk }, f.risk), h("td", { class: "dim mono hide-sm" }, origins(f) || "–"), h("td", { class: "dim hide-sm" }, owner(f.owner)))))),
+    h("div", { class: "more" }, `${rows.length} findings · ${money(sum)}/mo `, rows.length > shown.length ? h("button", { class: "btn small", onclick: () => { S.limit += 400; drawTable(); } }, `Show ${Math.min(400, rows.length - shown.length)} more`) : null)));
+}
+
+/* ---------- Changes ---------- */
+function diffBlock(text, focusID) {
+  const box = h("div", { class: "diff" });
+  for (const line of text.replace(/\n$/, "").split("\n")) {
+    let cls = "";
+    if (line.startsWith("+++") || line.startsWith("---")) cls = "meta";
+    else if (line.startsWith("@@")) cls = "hunk";
+    else if (line.startsWith("+")) cls = "add";
+    else if (line.startsWith("-")) cls = "del";
+    const row = h("div", { class: cls }, line || " ");
+    const m = cls === "add" && line.match(/#\s+(WEIR-[0-9a-f]+)\b/);
+    if (m && S.snap.byId.has(m[1])) {
+      row.classList.add("rule");
+      row.title = "Open " + m[1];
+      row.addEventListener("click", () => openFinding(m[1]));
+      if (focusID && m[1] === focusID) row.classList.add("hl");
+    }
+    box.append(row);
+  }
+  return box;
+}
+function diffStats(d) {
+  let a = 0, r = 0;
+  for (const l of d.split("\n")) { if (l.startsWith("+") && !l.startsWith("+++")) a++; else if (l.startsWith("-") && !l.startsWith("---")) r++; }
+  return [h("span", { class: "plus" }, "+" + a), h("span", { class: "minus" }, "−" + r)];
+}
+function fileCard(f, focusID) {
+  return h("div", { class: "file" },
+    h("div", { class: "file-head" }, h("span", { class: "path" }, f.path), h("span", { class: "chip" }, f.emitter), f.new ? h("span", { class: "chip" }, "new file") : null, ...diffStats(f.diff), h("span", { class: "spacer" }), h("button", { class: "btn small", onclick: () => copy(f.diff) }, "Copy diff")),
+    diffBlock(f.diff, focusID));
+}
+function viewChanges() {
+  const s = S.snap, t = s.totals;
+  if (s.renderError) return h("div", { class: "banner bad" }, s.renderError);
+  if (!s.files.length) return h("div", { class: "tablewrap" }, h("div", { class: "empty" }, t.ProposedCount ? "The managed files already hold these rules." : "Nothing to change in this run. Open a deferred or candidate finding to see the change it needs."));
+  return [
+    h("div", { class: "howto" },
+      h("p", null, `These edits drop ${count(t.ProposedSeries)} series (~${money(t.ProposedSaving)}/mo) across ${s.files.length} file${s.files.length > 1 ? "s" : ""} for ${s.emitters.join(", ")}. Apply them in your config repo with `, h("code", null, "git apply weir.patch"), ", or run ", h("code", null, "weir propose"), " to open a pull request with the evidence. Click a rule's comment line to see why it is safe."),
+      h("a", { class: "btn primary", href: "/api/patch" }, "Download weir.patch")),
+    s.files.map(f => fileCard(f))];
+}
+
+/* ---------- Needs attention ---------- */
+function refKey(r) { return r ? r.kind + "\u0000" + (r.source || "") + "\u0000" + r.id : "-"; }
+function attentionGroups() {
+  const s = S.snap;
+  const inv = new Map(), prot = new Map(), ro = new Map(), other = new Map();
+  const add = (m, key, mk, f) => { let g = m.get(key); if (!g) m.set(key, g = Object.assign(mk(), { findings: new Set() })); g.findings.add(f); };
+  for (const f of s.actionable) {
+    if (blocked(f)) {
+      for (const b of f.blockedBy) {
+        if (b.guardrail === "invariance") add(inv, refKey(b.ref), () => ({ ref: b.ref, reasons: new Set(), queries: new Set() }), f), inv.get(refKey(b.ref)).reasons.add(b.reason), b.query && inv.get(refKey(b.ref)).queries.add(b.query);
+        else if (b.guardrail === "protected") add(prot, b.reason || "protected", () => ({ reason: b.reason }), f);
+        else add(other, b.guardrail + "\u0000" + b.reason, () => ({ guardrail: b.guardrail, reason: b.reason }), f);
+      }
+    } else if (f.placement === "report_only") { const n = noteKind(f.placementNote); add(ro, n, () => ({ note: n }), f); }
+  }
+  const val = g => { let v = 0; for (const f of g.findings) v += f.saving; return v; };
+  const sorted = m => [...m.values()].map(g => Object.assign(g, { saving: val(g) })).sort((a, b) => b.saving - a.saving);
+  return { inv: sorted(inv), prot: sorted(prot), ro: sorted(ro), other: sorted(other) };
+}
+function attentionCount() { const g = attentionGroups(); return g.inv.length + g.ro.length + g.prot.length + g.other.length; }
+function metricButtons(fs) {
+  const arr = [...fs].sort((a, b) => b.saving - a.saving);
+  const shown = arr.slice(0, 24);
+  return h("div", { class: "metrics" }, shown.map(f => h("button", { onclick: () => openFinding(f.id), title: actionText(f) + " · " + money(f.saving) + "/mo" }, f.metric)), arr.length > shown.length ? h("span", { class: "dim" }, `+${arr.length - shown.length} more`) : null);
+}
+function refLink(r) {
+  if (!r) return "unknown source";
+  const t = r.title || r.id;
+  return [h("span", { class: "kind" }, KIND_LABEL[r.kind] || r.kind), r.url ? h("a", { href: r.url, target: "_blank", rel: "noopener" }, t) : h("span", null, t), r.title && r.id !== r.title ? h("span", { class: "dim mono" }, " " + r.id) : null];
+}
+// noteKind drops the per-metric detail in brackets so notes group.
+function noteKind(note) { return (note || "report-only").replace(/\s*\([^)]*\)/g, "").trim(); }
+function roHint(note) {
+  if (/ambiguous/.test(note)) return "More than one metric could have this name inside the collector, so a collector rule might hit the wrong one. Route this scrape job to a Prometheus-side emitter (kps-values or promrelabel) with output.routes, or change it by hand.";
+  if (/more than one path/.test(note)) return "Add an output.routes entry in weir.yaml so each scrape job goes to the emitter that collects it, or keep the metric.";
+  if (/does not (support|propose)|cannot|only drop/i.test(note)) return "The emitter for this path cannot express the change. Route these jobs to an emitter that can (output.routes), or make the change by hand.";
+  if (/minSaving/.test(note)) return "Too small to be worth a rule. Lower analysis.minSaving to include it.";
+  if (/gateway/.test(note)) return "Needs aggregation across instances at a collector gateway. Weir reports it but does not write the rule yet.";
+  return "Weir cannot write a safe rule where this metric is collected. Change it by hand, or change where it is collected.";
+}
+function viewAttention() {
+  const g = attentionGroups(), out = [];
+  if (g.inv.length) out.push(h("div", { class: "group" },
+    h("h3", null, "Queries that stop a change", h("span", { class: "sum" }, `${g.inv.length} source${g.inv.length === 1 ? "" : "s"} · ${money(g.inv.reduce((a, x) => a + x.saving, 0))}/mo held`)),
+    h("p", { class: "lead" }, "Each query below would return a different result if Weir removed the data it reads. Fix the query (aggregate by the labels it needs, or stop reading the metric), or delete the panel if no one looks at it. The next run unblocks the change."),
+    g.inv.map(x => h("div", { class: "fix" },
+      h("div", { class: "fix-title" }, refLink(x.ref), h("span", { class: "gain" }, money(x.saving) + "/mo")),
+      h("p", null, [...x.reasons].slice(0, 3).join(" · ")),
+      [...x.queries].slice(0, 2).map(q => h("pre", { class: "q" }, q)),
+      metricButtons(x.findings)))));
+  if (g.ro.length) out.push(h("div", { class: "group" },
+    h("h3", null, "Changes Weir can only report", h("span", { class: "sum" }, `${g.ro.reduce((a, x) => a + x.findings.size, 0)} findings · ${money(g.ro.reduce((a, x) => a + x.saving, 0))}/mo`)),
+    g.ro.map(x => h("div", { class: "fix" },
+      h("div", { class: "fix-title" }, h("span", null, x.note || "report-only"), h("span", { class: "gain" }, money(x.saving) + "/mo")),
+      h("p", null, roHint(x.note || "")), metricButtons(x.findings)))));
+  if (g.other.length) out.push(h("div", { class: "group" },
+    h("h3", null, "Other guardrails"),
+    g.other.map(x => h("div", { class: "fix" },
+      h("div", { class: "fix-title" }, h("span", { class: "pill st-blocked" }, x.guardrail), h("span", null, x.reason), h("span", { class: "gain" }, money(x.saving) + "/mo")),
+      h("p", null, GUARD_HINT[x.guardrail] ? GUARD_HINT[x.guardrail]() : ""), metricButtons(x.findings)))));
+  if (g.prot.length) out.push(h("div", { class: "group" },
+    h("h3", null, "Protected by alerts, rules or SLOs", h("span", { class: "sum" }, `${g.prot.reduce((a, x) => a + x.findings.size, 0)} findings`)),
+    h("p", { class: "lead" }, "Weir never touches these. To reduce them, change the alert, recording rule or SLO first, or remove the entry from protected: in weir.yaml."),
+    g.prot.slice(0, 40).map(x => h("div", { class: "fix" }, h("div", { class: "fix-title" }, h("span", null, x.reason), h("span", { class: "gain" }, money(x.saving) + "/mo")), metricButtons(x.findings)))));
+  const s = S.snap;
+  if ((s.warnings || []).length) out.push(h("div", { class: "group" }, h("h3", null, "Warnings from the sources", h("span", { class: "sum" }, String(s.warnings.length))), s.warnings.map(w => h("div", { class: "fix" }, h("p", null, w)))));
+  if (!out.length) out.push(h("div", { class: "tablewrap" }, h("div", { class: "empty" }, "Nothing needs attention.")));
+  return out;
+}
+const GUARD_HINT = {
+  too_new: () => `Wait until the metric is older than minAge (${S.snap.minAge}). If it is old, check the warnings: the age check may have failed, or the backend keeps less history than minAge.`,
+  snoozed: () => "A reviewer closed an earlier proposal for this. Weir waits until the snooze ends.",
+  inventory: () => "The item was missing from this run's analysis. Run again.",
+};
+
+/* ---------- All metrics ---------- */
+function viewMetrics() {
+  const s = S.snap, M = S.mfilters, c = {};
+  for (const m of s.metrics) c[m.cls] = (c[m.cls] || 0) + 1;
+  const toolbar = h("div", { class: "toolbar" },
+    h("input", { class: "search", type: "search", placeholder: "Search metrics", value: M.q, oninput: e => { M.q = e.target.value; S.mlimit = 200; drawMetrics(); } }),
+    h("div", { class: "filters" }, CLASS_ORDER.filter(x => c[x]).map(x => h("button", { class: "fchip", "aria-pressed": String(M.cls.has(x)), onclick: e => { M.cls.has(x) ? M.cls.delete(x) : M.cls.add(x); e.currentTarget.setAttribute("aria-pressed", String(M.cls.has(x))); S.mlimit = 200; drawMetrics(); } }, CLASS_LABEL[x], h("span", { class: "n" }, c[x])))));
+  setTimeout(drawMetrics);
+  return [toolbar, h("div", { id: "mtable" })];
+}
+function drawMetrics() {
+  const el = $("#mtable"); if (!el) return;
+  const M = S.mfilters, q = M.q.toLowerCase();
+  const rows = S.snap.metrics.filter(m => (!M.cls.size || M.cls.has(m.cls)) && (!q || (m.metric + " " + m.origins).toLowerCase().includes(q))).sort((a, b) => b.series - a.series);
+  const shown = rows.slice(0, S.mlimit);
+  el.replaceChildren(h("div", { class: "tablewrap" }, h("table", null,
+    h("thead", null, h("tr", null, h("th", null, "Usage"), h("th", null, "Metric"), h("th", { class: "num" }, "Series"), h("th", { class: "num" }, "Cost/mo"), h("th", { class: "num" }, "Refs"), h("th", { class: "hide-sm" }, "Scraped by"), h("th", null, "Finding"))),
+    h("tbody", null, shown.map(m => {
+      const best = m.findings.find(actionable) || m.findings[0];
+      return h("tr", { onclick: () => openFinding(best.id) },
+        h("td", null, pill(m.cls)), h("td", { class: "metric" }, m.metric), h("td", { class: "num" }, count(m.series)), h("td", { class: "num" }, money(m.cost)),
+        h("td", { class: "num" }, String(m.refs)), h("td", { class: "dim mono hide-sm" }, m.origins || "–"), h("td", null, actionable(best) ? pill(status(best)) : h("span", { class: "dim" }, "–")));
+    }))),
+    h("div", { class: "more" }, `${rows.length} metrics `, rows.length > shown.length ? h("button", { class: "btn small", onclick: () => { S.mlimit += 400; drawMetrics(); } }, `Show ${Math.min(400, rows.length - shown.length)} more`) : null)));
+}
+
+/* ---------- Finding drawer ---------- */
+function closeDrawer() { S.open = null; document.querySelectorAll(".scrim,.drawer").forEach(e => e.remove()); }
+function openFinding(id) {
+  const f = S.snap.byId.get(id); if (!f) return;
+  closeDrawer();
+  S.open = id;
+  const st = status(f), e = f.evidence;
+  const body = h("div", { class: "drawer-body" });
+  const drawer = h("aside", { class: "drawer", role: "dialog", "aria-label": f.metric },
+    h("div", { class: "drawer-head" }, h("div", { style: "flex:1;min-width:0" }, h("h2", null, f.metric), h("div", { class: "id" }, f.id)), pill(st), h("button", { class: "btn small", onclick: closeDrawer, "aria-label": "Close" }, "✕")),
+    body);
+  document.body.append(h("div", { class: "scrim", onclick: closeDrawer }), drawer);
+
+  body.append(h("section", null, h("div", { class: "kv" },
+    kv("Change", actionText(f)), kv("Series", count(f.series) + " → " + count(f.seriesAfter)), kv("Saving", money(f.saving) + "/mo"),
+    kv("Cost", money(f.monthlyCost) + "/mo"), kv("Risk", f.risk || "–"), kv("Usage", STATUS_LABEL[f.class] || f.class))));
+
+  // What to change
+  const fix = h("section", null, h("h4", null, "What to change"));
+  body.append(fix);
+  if (!actionable(f)) {
+    fix.append(h("div", { class: "callout" }, h("p", null, f.class === "protected" ? "Protected: an alert, recording rule or SLO uses it, or weir.yaml lists it. Weir never changes it." : f.class === "too_new" ? `Too new to judge: Weir could not confirm it existed ${S.snap.minAge} ago.` : "Every label of this metric is used. Nothing to change.")));
+  } else if (blocked(f)) {
+    for (const b of f.blockedBy) {
+      fix.append(h("div", { class: "callout bad" },
+        h("div", { class: "g" }, "Blocked · " + b.guardrail),
+        h("p", null, b.reason),
+        b.ref ? h("p", null, "In ", refLink(b.ref)) : null,
+        b.query ? h("pre", { class: "q" }, b.query) : null,
+        h("p", { class: "dim" }, b.guardrail === "invariance" ? "Fix this query so it no longer depends on what the change removes (aggregate by the labels it needs, or stop reading this metric), or delete the panel if it is unused. The next run will propose the change." : b.guardrail === "protected" ? "Change or remove the alert, rule or SLO first, or take the metric out of protected: in weir.yaml." : (GUARD_HINT[b.guardrail] ? GUARD_HINT[b.guardrail]() : ""))));
+    }
+  } else if (f.placement === "report_only") {
+    fix.append(h("div", { class: "callout warn" }, h("div", { class: "g" }, "Report-only"), h("p", null, f.placementNote || "Weir cannot write a safe rule where this is collected."), h("p", { class: "dim" }, roHint(f.placementNote || ""))));
+  } else {
+    const lead = { proposed: "In this change. These are the lines Weir adds for it:", deferred: `Passed every guardrail but did not fit this change's cap (${S.snap.maxSeriesPercentPerPR}% of series). A later run proposes it. The change it needs:`, candidate: "High risk, so Weir will not propose it on its own. If you are sure, this is the change:" }[st];
+    const box = h("div", { class: "callout " + (st === "proposed" ? "ok" : st === "candidate" ? "warn" : "") }, h("p", null, lead), h("div", { class: "dim" }, h("span", { class: "spin", style: "display:inline-block;vertical-align:-2px;margin-right:6px" }), "Rendering…"));
+    fix.append(box);
+    getJSON("/api/preview?id=" + encodeURIComponent(f.id)).then(r => {
+      box.lastChild.remove();
+      if (!r.files.length) box.append(h("p", { class: "dim" }, "The managed files already hold this rule."));
+      r.files.forEach(fd => box.append(fileCard(fd, f.id)));
+      if (f.emitter || S.snap.emitters.length > 1) box.append(h("p", { class: "dim" }, "Rendered by the " + (f.emitter || S.snap.emitters[0]) + " emitter."));
+    }).catch(err => { box.lastChild.replaceWith(h("p", { class: "dim" }, "Could not render: " + err.message)); });
+  }
+  for (const n of e.notes || []) fix.append(h("p", { class: "dim", style: "margin:8px 0 0" }, "Note: " + n));
+
+  // Evidence
+  const ev = h("section", null, h("h4", null, "Evidence over " + S.snap.window));
+  const checked = Object.entries(e.sourcesChecked || {}).map(([k, n]) => n + " " + (n === 1 ? (KIND_LABEL[k] || k) : (KIND_PLURAL[k] || k + "s"))).join(", ");
+  ev.append(h("p", { style: "margin:0 0 8px;color:var(--ink-2)" }, `${e.references} references · ${e.executions} query executions` + (e.usersKnown ? ` · ${e.uniqueUsers} users` : "") + (e.lastSeen ? ` · last used ${new Date(e.lastSeen).toLocaleString()}` : " · never queried in the window") + (checked ? `. Checked ${checked}.` : ".")));
+  const refs = [...(e.protectedBy || []).map(r => ["protected by", r]), ...(e.usedBy || []).map(r => ["used by", r])];
+  if (refs.length) ev.append(h("ul", { class: "refs" }, refs.slice(0, 40).map(([why, r]) => h("li", null, refLink(r), why === "protected by" ? h("span", { class: "tag rm" }, "protects") : null))), refs.length > 40 ? h("p", { class: "dim" }, `+${refs.length - 40} more`) : null);
+  body.append(ev);
+
+  // Labels
+  const labels = S.snap.labels[f.metric] || [];
+  if (labels.length) {
+    const used = new Set(e.usedLabels || []), rm = new Set(f.action.remove || []);
+    body.append(h("section", null, h("h4", null, "Labels"), h("div", { class: "tablewrap" }, h("table", { class: "labels" },
+      h("thead", null, h("tr", null, h("th", null, "Label"), h("th", { class: "num" }, "Values"), h("th", null, "Where"), h("th", null, ""))),
+      h("tbody", null, labels.map(l => h("tr", null, h("td", { class: "mono" }, l.name), h("td", { class: "num" }, count(l.cardinality)), h("td", { class: "dim" }, l.location || "–"),
+        h("td", null, rm.has(l.name) ? h("span", { class: "tag rm" }, "removed") : used.has(l.name) ? h("span", { class: "tag used" }, "used") : l.redundant ? h("span", { class: "tag" }, "redundant") : null))))))));
+  }
+
+  // Where
+  body.append(h("section", null, h("h4", null, "Where it is collected"), h("div", { class: "kv" },
+    kv("Scraped by", origins(f) || "unknown"), kv("Placement", f.placement || "–"), kv("Emitter", f.emitter || S.snap.emitters[0] || "–"), kv("Owner", owner(f.owner))),
+    (f.seriesNames || []).length > 1 ? h("p", { class: "dim mono", style: "margin:8px 0 0" }, "Covers " + f.seriesNames.join(", ")) : null));
+  drawer.querySelector(".btn").focus();
+}
+function kv(k, v) { return h("div", null, h("div", { class: "k" }, k), h("div", { class: "v" }, v)); }
+
+/* ---------- boot ---------- */
+function route() {
+  const t = location.hash.slice(1);
+  S.tab = ["findings", "changes", "attention", "metrics"].includes(t) ? t : "findings";
+  if (S.snap) render();
+}
+window.addEventListener("hashchange", route);
+document.addEventListener("keydown", e => { if (e.key === "Escape" && S.open) closeDrawer(); });
+$("#refresh").addEventListener("click", refresh);
+setInterval(() => { if (S.snap && !S.status.running) renderChrome(); }, 30000);
+route();
+poll();
+</script>
+</body>
+</html>

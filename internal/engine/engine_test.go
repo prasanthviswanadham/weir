@@ -317,3 +317,45 @@ output:
 		t.Errorf("diff: %s", p.Diff)
 	}
 }
+
+func TestPreviewDeferredFinding(t *testing.T) {
+	e, _ := setup(t, "limits: { maxSeriesPercentPerPR: 20 }\n")
+	ctx := context.Background()
+	st, _ := e.Store.Load(ctx)
+	col, err := e.Collect(ctx, st, Both)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := e.Analyze(col, st)
+	if err := e.Render(ctx, p); err != nil {
+		t.Fatal(err)
+	}
+	if len(p.FileDiffs) != 1 || p.FileDiffs[0].Emitter != "otelcol" {
+		t.Fatalf("file diffs: %+v", p.FileDiffs)
+	}
+	fs := findings(p)
+	agg := fs["http_requests_total|aggregate|user_agent"]
+	drop := fs["grpc_debug_latency_seconds|drop"]
+	ds, err := e.Preview(ctx, p, agg.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ds) != 1 || !strings.Contains(ds[0].Diff, agg.ID) || addedLineWith(ds[0].Diff, drop.ID) {
+		t.Fatalf("preview should show only the deferred aggregation:\n%+v", ds)
+	}
+	if agg.Proposed {
+		t.Fatal("preview must not change the plan")
+	}
+	if _, err := e.Preview(ctx, p, fs["cache_hits_total|aggregate|key"].ID); err == nil || !strings.Contains(err.Error(), "blocked") {
+		t.Fatalf("blocked finding has no preview: %v", err)
+	}
+}
+
+func addedLineWith(d, s string) bool {
+	for _, l := range strings.Split(d, "\n") {
+		if strings.HasPrefix(l, "+") && !strings.HasPrefix(l, "+++") && strings.Contains(l, s) {
+			return true
+		}
+	}
+	return false
+}

@@ -36,6 +36,7 @@ weir inventory                    # what exists and who uses it
 weir analyze                      # waste, ranked by saving (no changes)
 weir explain WEIR-7f3a1c          # full evidence for one finding
 weir plan                         # dry run: rule diff and predicted drop
+weir ui                           # the same, on a local web page
 weir init                         # write no-op managed files to wire in once
 weir propose                      # open or update the pull request
 ```
@@ -44,6 +45,23 @@ In production, run `weir run` hourly as a Kubernetes CronJob
 ([Helm chart](deploy/helm/weir)) or on a CI schedule ([GitHub Action](action.yml),
 [GitLab template](templates/weir.gitlab-ci.yml)). See
 [docs/deployment-plan.md](docs/deployment-plan.md).
+
+### Web page
+
+`weir ui` runs the analysis and serves it at http://127.0.0.1:8090:
+
+- **Findings**: every recommended change, with its cost, saving, risk and scrape job. Open one to see
+  its evidence (dashboards, alerts and queries that use it, label cardinality), and the exact lines
+  it needs in your config repo. That works for deferred and high-risk findings too, not only for
+  the ones in this change.
+- **Changes**: the diff this run would propose, per file, and a `weir.patch` to `git apply`.
+- **Needs attention**: what stops the rest. Queries that would change (grouped by dashboard or rule,
+  with the saving they hold back), findings Weir can only report, and protected metrics.
+- **All metrics**: usage of every metric.
+
+Refresh re-reads `weir.yaml` and runs again. The page is read-only: it never writes files or opens
+pull requests. It has no login, so keep the default loopback address (`--addr`); in a Codespace,
+forward the port.
 
 ## What a proposal looks like
 

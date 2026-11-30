@@ -11,7 +11,7 @@ import (
 func addPipelineCommands(root *cobra.Command, g *globals) {
 	root.AddCommand(
 		newInventoryCmd(g), newAnalyzeCmd(g), newExplainCmd(g), newPlanCmd(g), newInitCmd(g),
-		newProposeCmd(g), newVerifyCmd(g), newRevertCmd(g), newCheckCmd(g), newRunCmd(g),
+		newProposeCmd(g), newUICmd(g), newVerifyCmd(g), newRevertCmd(g), newCheckCmd(g), newRunCmd(g),
 	)
 }
 
