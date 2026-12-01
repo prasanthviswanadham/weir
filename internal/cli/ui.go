@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -43,6 +44,9 @@ func newUICmd(g *globals) *cobra.Command {
 			hs := &http.Server{Handler: srv.Handler(ctx), ReadHeaderTimeout: 10 * time.Second}
 			srv.Start()
 			fmt.Fprintf(g.stdout, "Weir UI on http://%s (Ctrl-C to stop). The first analysis is running.\n", ln.Addr())
+			if u := codespaceURL(os.Getenv, ln.Addr()); u != "" {
+				fmt.Fprintf(g.stdout, "In this Codespace, open %s (or the port in the Ports tab).\n", u)
+			}
 			errc := make(chan error, 1)
 			go func() { errc <- hs.Serve(ln) }()
 			select {
@@ -59,6 +63,20 @@ func newUICmd(g *globals) *cobra.Command {
 	}
 	cmd.Flags().StringVar(&addr, "addr", "127.0.0.1:8090", "address to listen on")
 	return cmd
+}
+
+// codespaceURL is the forwarded address of a port in a GitHub Codespace,
+// where 127.0.0.1 names the codespace and not the browser's machine.
+func codespaceURL(getenv func(string) string, addr net.Addr) string {
+	name, domain := getenv("CODESPACE_NAME"), getenv("GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN")
+	if name == "" || domain == "" {
+		return ""
+	}
+	_, port, err := net.SplitHostPort(addr.String())
+	if err != nil {
+		return ""
+	}
+	return fmt.Sprintf("https://%s-%s.%s/", name, port, domain)
 }
 
 func isLoopback(host string) bool {

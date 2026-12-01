@@ -60,8 +60,10 @@ In production, run `weir run` hourly as a Kubernetes CronJob
 - **All metrics**: usage of every metric.
 
 Refresh re-reads `weir.yaml` and runs again. The page is read-only: it never writes files or opens
-pull requests. It has no login, so keep the default loopback address (`--addr`); in a Codespace,
-forward the port.
+pull requests. It has no login, so keep the default loopback address (`--addr`). In a GitHub
+Codespace, 127.0.0.1 is the codespace, not your laptop: open the forwarded URL that `weir ui` prints
+(`https://<codespace>-8090.app.github.dev/`) or the port in the Ports tab, and keep its visibility
+private.
 
 ## What a proposal looks like
 
